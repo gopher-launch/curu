@@ -16,7 +16,7 @@ Curu helps a coach or individual maintain reusable activities, assemble and adap
 
 Activities are maintained live through the application. They use metadata, optional classification, labeled Markdown coaching fields, and editable progressions. Activities, sessions, and templates can be archived and restored; permanent deletion and revision-history browsers are not MVP features.
 
-Templates reuse independent session content. Date is occurrence-specific and is never part of a template. The copy/clear/default policy for group/context, notes, and other implemented fields is intentionally unresolved until the review in CURU-026; template implementation in CURU-010 must follow that accepted policy.
+Templates reuse independent session content under the accepted [`template-field-policy.md`](template-field-policy.md). Reusable structure, intent, observation focus, timing defaults, copied activity content/progressions, and provenance copy independently. Date, group/context, block notes, and placement-local notes are occurrence-specific and clear. Template implementation in CURU-010 must follow that policy without inheritance, prompting, or library refresh.
 
 ## Planning and editing behavior
 
