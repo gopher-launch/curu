@@ -153,8 +153,10 @@ func TestPhoneSessionReaderPreservesExpansionAndNavigationContext(t *testing.T) 
 		t.Fatalf("expand phone reader activity: %v", err)
 	}
 	var expanded bool
+	var returnLinkHeight float64
 	if err := chromedp.Run(ctx,
 		chromedp.Evaluate(`document.querySelector("`+targetSelector+`").open`, &expanded),
+		chromedp.Evaluate(`document.querySelector('`+targetSelector+` a[href="#plan-outline"]').getBoundingClientRect().height`, &returnLinkHeight),
 		chromedp.Click(targetSelector+` a[href="#plan-outline"]`, chromedp.ByQuery),
 	); err != nil {
 		t.Fatalf("return to phone plan outline: %v", err)
@@ -169,8 +171,8 @@ func TestPhoneSessionReaderPreservesExpansionAndNavigationContext(t *testing.T) 
 	); err != nil {
 		t.Fatalf("inspect retained phone reader context: %v", err)
 	}
-	if !noHorizontalOverflow || !targetVisible || !actionsVisible || summaryHeight < 44 || !expanded || !stillExpanded || !outlineVisible {
-		t.Fatalf("phone reader overflow=%t target=%t actions=%t summaryHeight=%.1f expanded=%t retained=%t outline=%t", noHorizontalOverflow, targetVisible, actionsVisible, summaryHeight, expanded, stillExpanded, outlineVisible)
+	if !noHorizontalOverflow || !targetVisible || !actionsVisible || summaryHeight < 44 || returnLinkHeight < 44 || !expanded || !stillExpanded || !outlineVisible {
+		t.Fatalf("phone reader overflow=%t target=%t actions=%t summaryHeight=%.1f returnLinkHeight=%.1f expanded=%t retained=%t outline=%t", noHorizontalOverflow, targetVisible, actionsVisible, summaryHeight, returnLinkHeight, expanded, stillExpanded, outlineVisible)
 	}
 	if delta := summaryTopAfter - summaryTopBefore; delta < -1 || delta > 1 {
 		t.Fatalf("expansion moved the activity summary by %.1fpx", delta)

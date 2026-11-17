@@ -201,6 +201,24 @@ func TestSessionDetailAllowsBlocksWithoutActivitiesAndArchiveLifecycle(t *testin
 	}
 }
 
+func TestSessionDetailWithoutBlocksOmitsDeadOutlineAction(t *testing.T) {
+	t.Parallel()
+	const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	planner := &fakeSessionPlanner{item: session.Session{ID: id, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Empty plan", Revision: 1}}
+	handler := newTestHandlerWithSessions(t, planner)
+	request := httptest.NewRequest(http.MethodGet, "/sessions/"+id, nil)
+	request.Header.Set("Authorization", "Bearer owner")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	body := response.Body.String()
+	if response.Code != http.StatusOK || !strings.Contains(body, "This session has no blocks yet.") || !strings.Contains(body, `href="/sessions/`+id+`/edit"`) {
+		t.Fatalf("zero-block reader response=%d body=%q", response.Code, body)
+	}
+	if strings.Contains(body, `href="#plan-outline"`) || strings.Contains(body, `id="plan-outline"`) {
+		t.Fatalf("zero-block reader exposed a dead outline action: %q", body)
+	}
+}
+
 func TestSessionDetailRendersPlacementSnapshotWithoutLibraryLookup(t *testing.T) {
 	t.Parallel()
 	duration := 75
