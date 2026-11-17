@@ -133,6 +133,77 @@ func (r *SessionRepository) Create(ctx context.Context, owner string, input sess
 	}
 	return r.Find(ctx, owner, id, false)
 }
+
+func (r *SessionRepository) Duplicate(ctx context.Context, owner, sourceID string, revision int64, archived bool) (session.Session, error) {
+	duplicateID, err := newUUID()
+	if err != nil {
+		return session.Session{}, err
+	}
+	predicate := "archived_at IS NULL"
+	if archived {
+		predicate = "archived_at IS NOT NULL"
+	}
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var source sessionRow
+		err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+			Preload("Blocks", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
+			Preload("Blocks.Placements", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
+			Preload("Blocks.Placements.Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
+			Where("owner_id = ? AND id = ? AND "+predicate, owner, sourceID).First(&source).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return session.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("read session to duplicate: %w", err)
+		}
+		if source.Revision != revision {
+			return session.ErrConflict
+		}
+		if err := tx.Exec(`INSERT INTO curu.sessions
+			(id, owner_id, title, session_date, group_context, intent, allocation_seconds)
+			VALUES (?, ?, ?, NULL, ?, ?, ?)`, duplicateID, owner, session.DuplicateTitle(source.Title), source.GroupContext, source.Intent, source.AllocationSeconds).Error; err != nil {
+			return fmt.Errorf("insert duplicated session: %w", err)
+		}
+		for _, block := range source.Blocks {
+			blockID, err := newUUID()
+			if err != nil {
+				return err
+			}
+			if err := tx.Exec(`INSERT INTO curu.session_blocks
+				(id, session_id, position, name, intent, notes, observation_lens, allocation_seconds)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, blockID, duplicateID, block.Position, block.Name, block.Intent, block.Notes, block.ObservationLens, block.AllocationSeconds).Error; err != nil {
+				return fmt.Errorf("insert duplicated session block: %w", err)
+			}
+			for _, placement := range block.Placements {
+				placementID, err := newUUID()
+				if err != nil {
+					return err
+				}
+				if err := tx.Exec(`INSERT INTO curu.session_activity_placements
+					(id, block_id, position, source_activity_id, source_activity_revision, source_identity, title, summary, content_markdown, recommended_duration_seconds, duration_seconds, local_notes, phase, theme, tags)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, placementID, blockID, placement.Position, placement.SourceActivityID, placement.SourceActivityRevision, placement.SourceIdentity, placement.Title, placement.Summary, placement.ContentMarkdown, placement.RecommendedDurationSeconds, placement.DurationSeconds, placement.LocalNotes, placement.Phase, placement.Theme, pq.Array(placement.Tags)).Error; err != nil {
+					return fmt.Errorf("insert duplicated activity placement: %w", err)
+				}
+				for _, progression := range placement.Progressions {
+					progressionID, err := newUUID()
+					if err != nil {
+						return err
+					}
+					if err := tx.Exec(`INSERT INTO curu.session_placement_progressions
+						(id, placement_id, position, title, content_markdown, recommended_duration_seconds)
+						VALUES (?, ?, ?, ?, ?, ?)`, progressionID, placementID, progression.Position, progression.Title, progression.ContentMarkdown, progression.RecommendedDurationSeconds).Error; err != nil {
+						return fmt.Errorf("insert duplicated placement progression: %w", err)
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return session.Session{}, err
+	}
+	return r.Find(ctx, owner, duplicateID, false)
+}
 func (r *SessionRepository) Update(ctx context.Context, owner, id string, revision int64, input session.Input) (session.Session, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return updateSessionAggregate(tx, owner, id, revision, input)

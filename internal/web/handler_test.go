@@ -201,6 +201,56 @@ func TestSessionDetailAllowsBlocksWithoutActivitiesAndArchiveLifecycle(t *testin
 	}
 }
 
+func TestSessionDuplicateActionsIncludeArchivedSourceAndRedirectToUndatedEditor(t *testing.T) {
+	t.Parallel()
+	const sourceID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	const duplicateID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	planner := &fakeSessionPlanner{item: session.Session{ID: sourceID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Source plan", Revision: 4}}
+	handler := newTestHandlerWithSessions(t, planner)
+
+	currentDetail := httptest.NewRequest(http.MethodGet, "/sessions/"+sourceID, nil)
+	currentDetail.Header.Set("Authorization", "Bearer owner")
+	currentResponse := httptest.NewRecorder()
+	handler.ServeHTTP(currentResponse, currentDetail)
+	if currentResponse.Code != http.StatusOK || !strings.Contains(currentResponse.Body.String(), `action="/sessions/`+sourceID+`/duplicate"`) || !strings.Contains(currentResponse.Body.String(), "Duplicate as undated plan") {
+		t.Fatalf("current duplicate action missing: status=%d body=%q", currentResponse.Code, currentResponse.Body.String())
+	}
+
+	cookie := csrfCookie(t, handler)
+	planner.item.ID = duplicateID
+	duplicate := newOwnerMutation(t, cookie, "/sessions/"+sourceID+"/duplicate", "revision=4&csrf_token="+cookie.Value)
+	duplicateResponse := httptest.NewRecorder()
+	handler.ServeHTTP(duplicateResponse, duplicate)
+	if duplicateResponse.Code != http.StatusSeeOther || duplicateResponse.Header().Get("Location") != "/sessions/"+duplicateID+"/edit?duplicated=1" || planner.operation != "duplicate" || planner.id != sourceID || planner.revision != 4 || planner.archived {
+		t.Fatalf("current duplicate = status %d location %q planner %+v", duplicateResponse.Code, duplicateResponse.Header().Get("Location"), planner)
+	}
+
+	planner.item.ID = sourceID
+	archivedDetail := httptest.NewRequest(http.MethodGet, "/sessions/"+sourceID+"/archived", nil)
+	archivedDetail.Header.Set("Authorization", "Bearer owner")
+	archivedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(archivedResponse, archivedDetail)
+	if archivedResponse.Code != http.StatusOK || !strings.Contains(archivedResponse.Body.String(), `action="/sessions/`+sourceID+`/archived/duplicate"`) {
+		t.Fatalf("archived duplicate action missing: status=%d body=%q", archivedResponse.Code, archivedResponse.Body.String())
+	}
+
+	planner.item.ID = duplicateID
+	duplicate = newOwnerMutation(t, cookie, "/sessions/"+sourceID+"/archived/duplicate", "revision=4&csrf_token="+cookie.Value)
+	duplicateResponse = httptest.NewRecorder()
+	handler.ServeHTTP(duplicateResponse, duplicate)
+	if duplicateResponse.Code != http.StatusSeeOther || !planner.archived {
+		t.Fatalf("archived duplicate = status %d planner %+v", duplicateResponse.Code, planner)
+	}
+
+	edit := httptest.NewRequest(http.MethodGet, "/sessions/"+duplicateID+"/edit?duplicated=1", nil)
+	edit.Header.Set("Authorization", "Bearer owner")
+	editResponse := httptest.NewRecorder()
+	handler.ServeHTTP(editResponse, edit)
+	if editResponse.Code != http.StatusOK || !strings.Contains(editResponse.Body.String(), "independent undated plan") {
+		t.Fatalf("duplicate confirmation missing: status=%d body=%q", editResponse.Code, editResponse.Body.String())
+	}
+}
+
 func TestSessionDetailWithoutBlocksOmitsDeadOutlineAction(t *testing.T) {
 	t.Parallel()
 	const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
@@ -1196,6 +1246,8 @@ func TestEveryNonHealthRouteUsesOwnerBoundary(t *testing.T) {
 		{http.MethodPatch, "/activities/guessed"},
 		{http.MethodPost, "/activities/guessed/archive"},
 		{http.MethodGet, "/recovery-drafts/guessed"},
+		{http.MethodPost, "/sessions/guessed/duplicate"},
+		{http.MethodPost, "/sessions/guessed/archived/duplicate"},
 		{http.MethodGet, "/htmx/activities"},
 	} {
 		request := httptest.NewRequest(test.method, test.path, nil)
@@ -1409,6 +1461,7 @@ type fakeSessionPlanner struct {
 	operation, id string
 	principal     authorization.Principal
 	revision      int64
+	archived      bool
 	input         session.Input
 	action        session.PlacementAction
 	savedSnapshot session.Session
@@ -1437,6 +1490,14 @@ func (p *fakeSessionPlanner) Detail(_ context.Context, principal authorization.P
 func (p *fakeSessionPlanner) Create(_ context.Context, principal authorization.Principal, input session.Input) (session.Session, error) {
 	p.operation, p.principal, p.input = "create", principal, input
 	return p.item, p.err
+}
+func (p *fakeSessionPlanner) Duplicate(_ context.Context, principal authorization.Principal, id string, revision int64, archived bool) (session.Session, error) {
+	p.operation, p.principal, p.id, p.revision = "duplicate", principal, id, revision
+	p.archived = archived
+	if p.err != nil {
+		return session.Session{}, p.err
+	}
+	return p.item, nil
 }
 func (p *fakeSessionPlanner) Update(_ context.Context, principal authorization.Principal, id string, revision int64, input session.Input) (session.Session, error) {
 	p.operation, p.principal, p.id, p.revision, p.input = "update", principal, id, revision, input

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gopher-launch/curu/internal/activity"
 	"github.com/gopher-launch/curu/internal/seed"
@@ -521,6 +522,52 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if err != nil || len(afterSourceRemoval.Blocks[0].Placements) != 2 || afterSourceRemoval.Blocks[0].Placements[0].SourceActivityID != snapshotSource.ID || afterSourceRemoval.Blocks[0].Placements[0].Title != "Plan-local adaptation" {
 		t.Fatalf("snapshot after source removal = %+v, error = %v", afterSourceRemoval, err)
 	}
+	// A duplicate is a deep copy of the stored plan, not a refresh from the
+	// removed library source. Its occurrence date is deliberately cleared.
+	sourceInput := sessionInputForTest(afterSourceRemoval)
+	sourceDate := time.Date(2026, time.November, 17, 0, 0, 0, 0, time.UTC)
+	sourceInput.Date = &sourceDate
+	sourceInput.GroupContext = "U14 festival"
+	sourceInput.Intent = "Retain independent snapshots"
+	sourceInput.AllocationSeconds = intPointer(1200)
+	sourceInput.Blocks[0].AllocationSeconds = intPointer(420)
+	sourceInput.Blocks[0].Placements[0].LocalNotes = "Copied local note"
+	sourceInput.Blocks[0].Placements[0].DurationSeconds = intPointer(75)
+	duplicateSource, err := sessions.Update(ctx, ownerID, afterSourceRemoval.ID, afterSourceRemoval.Revision, sourceInput)
+	if err != nil {
+		t.Fatalf("prepare duplicate source: %v", err)
+	}
+	duplicate, err := sessions.Duplicate(ctx, ownerID, duplicateSource.ID, duplicateSource.Revision, false)
+	if err != nil {
+		t.Fatalf("Duplicate() current source error = %v", err)
+	}
+	if duplicate.ID == duplicateSource.ID || duplicate.Title != "Copy of "+duplicateSource.Title || duplicate.Date != nil || duplicate.Revision != 1 || duplicate.GroupContext != duplicateSource.GroupContext || duplicate.Intent != duplicateSource.Intent || duplicate.AllocationSeconds == nil || *duplicate.AllocationSeconds != 1200 || len(duplicate.Blocks) != len(duplicateSource.Blocks) {
+		t.Fatalf("duplicated session fields = %+v, source = %+v", duplicate, duplicateSource)
+	}
+	if duplicate.Blocks[0].ID == duplicateSource.Blocks[0].ID || duplicate.Blocks[0].Position != duplicateSource.Blocks[0].Position || duplicate.Blocks[0].AllocationSeconds == nil || *duplicate.Blocks[0].AllocationSeconds != 420 || len(duplicate.Blocks[0].Placements) != len(duplicateSource.Blocks[0].Placements) {
+		t.Fatalf("duplicated block = %+v, source block = %+v", duplicate.Blocks[0], duplicateSource.Blocks[0])
+	}
+	duplicatePlacement, sourcePlacement := duplicate.Blocks[0].Placements[0], duplicateSource.Blocks[0].Placements[0]
+	if duplicatePlacement.ID == sourcePlacement.ID || duplicatePlacement.SourceActivityID != sourcePlacement.SourceActivityID || duplicatePlacement.SourceActivityRevision != sourcePlacement.SourceActivityRevision || duplicatePlacement.Title != sourcePlacement.Title || duplicatePlacement.ContentMarkdown != sourcePlacement.ContentMarkdown || duplicatePlacement.LocalNotes != "Copied local note" || duplicatePlacement.DurationSeconds == nil || *duplicatePlacement.DurationSeconds != 75 || !slices.Equal(duplicatePlacement.Tags, sourcePlacement.Tags) || len(duplicatePlacement.Progressions) != len(sourcePlacement.Progressions) || duplicatePlacement.Progressions[0].ID == sourcePlacement.Progressions[0].ID || duplicatePlacement.Progressions[0].ContentMarkdown != sourcePlacement.Progressions[0].ContentMarkdown {
+		t.Fatalf("duplicated placement = %+v, source placement = %+v", duplicatePlacement, sourcePlacement)
+	}
+	changedDuplicate, err := sessions.Update(ctx, ownerID, duplicate.ID, duplicate.Revision, session.Input{Title: "Independent copy", Blocks: []session.BlockInput{{ID: duplicate.Blocks[0].ID, Name: "Changed copy block", Placements: []session.PlacementInput{{ID: duplicatePlacement.ID, LocalNotes: "Changed copy note"}}}, {ID: duplicate.Blocks[1].ID, Name: duplicate.Blocks[1].Name}}})
+	if err != nil || changedDuplicate.Title != "Independent copy" {
+		t.Fatalf("change duplicate = %+v, error = %v", changedDuplicate, err)
+	}
+	unchangedSource, err := sessions.Find(ctx, ownerID, duplicateSource.ID, false)
+	if err != nil || unchangedSource.Title != duplicateSource.Title || unchangedSource.Blocks[0].Name != duplicateSource.Blocks[0].Name || unchangedSource.Blocks[0].Placements[0].LocalNotes != "Copied local note" {
+		t.Fatalf("source changed with duplicate = %+v, error = %v", unchangedSource, err)
+	}
+	if _, err := sessions.Archive(ctx, ownerID, changedDuplicate.ID, changedDuplicate.Revision, true); err != nil {
+		t.Fatalf("archive duplicate: %v", err)
+	}
+	if sourceAfterDuplicateArchive, err := sessions.Find(ctx, ownerID, duplicateSource.ID, false); err != nil || sourceAfterDuplicateArchive.Title != duplicateSource.Title {
+		t.Fatalf("source after duplicate archive = %+v, error = %v", sourceAfterDuplicateArchive, err)
+	}
+	if err := admin.Exec("DELETE FROM curu.sessions WHERE id = ?", duplicate.ID).Error; err != nil {
+		t.Fatalf("remove current-source duplicate fixture: %v", err)
+	}
 	if _, err := sessions.Update(ctx, ownerID, createdSession.ID, createdSession.Revision, session.Input{Title: "Stale", Blocks: []session.BlockInput{{Name: "Lost"}}}); !errors.Is(err, session.ErrConflict) {
 		t.Fatalf("stale session Update() error = %v", err)
 	}
@@ -539,11 +586,32 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if err != nil || archivedTruth.Title != "Snapshot plan" || len(archivedTruth.Blocks) != 2 || len(archivedTruth.Blocks[0].Placements) != 2 {
 		t.Fatalf("archived session after stale update = %+v, error = %v", archivedTruth, err)
 	}
+	currentBeforeArchivedDuplicate, err := sessions.List(ctx, ownerID, false)
+	if err != nil {
+		t.Fatalf("list before archived duplicate: %v", err)
+	}
+	if _, err := sessions.Duplicate(ctx, ownerID, archivedTruth.ID, archivedTruth.Revision-1, true); !errors.Is(err, session.ErrConflict) {
+		t.Fatalf("stale archived Duplicate() error = %v, want conflict", err)
+	}
+	currentAfterFailedDuplicate, err := sessions.List(ctx, ownerID, false)
+	if err != nil || len(currentAfterFailedDuplicate) != len(currentBeforeArchivedDuplicate) {
+		t.Fatalf("failed duplicate did not roll back: before=%d after=%d error=%v", len(currentBeforeArchivedDuplicate), len(currentAfterFailedDuplicate), err)
+	}
+	archivedDuplicate, err := sessions.Duplicate(ctx, ownerID, archivedTruth.ID, archivedTruth.Revision, true)
+	if err != nil || archivedDuplicate.Archived || archivedDuplicate.Date != nil || archivedDuplicate.Title != "Copy of "+archivedTruth.Title {
+		t.Fatalf("archived Duplicate() = %+v, error = %v", archivedDuplicate, err)
+	}
+	if _, err := sessions.Duplicate(ctx, "55555555-5555-4555-8555-555555555555", archivedTruth.ID, archivedTruth.Revision, true); !errors.Is(err, session.ErrNotFound) {
+		t.Fatalf("other-owner archived Duplicate() error = %v", err)
+	}
+	if err := admin.Exec("DELETE FROM curu.sessions WHERE id = ?", archivedDuplicate.ID).Error; err != nil {
+		t.Fatalf("remove archived-source duplicate fixture: %v", err)
+	}
 	if currentItems, err := sessions.List(ctx, ownerID, false); err != nil || len(currentItems) != 0 {
 		t.Fatalf("current sessions after archive = %+v, error = %v", currentItems, err)
 	}
 	restoredSession, err := sessions.Archive(ctx, ownerID, createdSession.ID, archivedSession.Revision, false)
-	if err != nil || restoredSession.Archived || restoredSession.Revision != 7 || len(restoredSession.Blocks) != 2 || len(restoredSession.Blocks[0].Placements) != 2 {
+	if err != nil || restoredSession.Archived || restoredSession.Revision != archivedSession.Revision+1 || len(restoredSession.Blocks) != 2 || len(restoredSession.Blocks[0].Placements) != 2 {
 		t.Fatalf("session Restore() = %+v, error = %v", restoredSession, err)
 	}
 	if _, err := sessions.Find(ctx, "55555555-5555-4555-8555-555555555555", createdSession.ID, false); !errors.Is(err, session.ErrNotFound) {

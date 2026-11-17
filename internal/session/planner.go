@@ -192,6 +192,7 @@ type Store interface {
 	List(context.Context, string, bool) ([]Summary, error)
 	Find(context.Context, string, string, bool) (Session, error)
 	Create(context.Context, string, Input) (Session, error)
+	Duplicate(context.Context, string, string, int64, bool) (Session, error)
 	Update(context.Context, string, string, int64, Input) (Session, error)
 	Archive(context.Context, string, string, int64, bool) (Session, error)
 	AddPlacement(context.Context, string, string, string, int64, string) (Session, error)
@@ -468,6 +469,38 @@ func (p *Planner) Create(ctx context.Context, principal authorization.Principal,
 		return Session{}, err
 	}
 	return p.store.Create(ctx, principal.OwnerID, input)
+}
+
+// Duplicate copies one coherent current or deliberately selected archived
+// aggregate into a new current, undated session. The store owns the deep-copy
+// transaction so no library lookup or mutable record can be shared.
+func (p *Planner) Duplicate(ctx context.Context, principal authorization.Principal, id string, revision int64, archived bool) (Session, error) {
+	id, err := authorization.NormalizeUUID(id)
+	if err != nil {
+		return Session{}, ErrNotFound
+	}
+	if err := p.policy.Authorize(principal, authorization.Mutate, principal.OwnerID); err != nil {
+		return Session{}, err
+	}
+	if revision < 1 {
+		return Session{}, ValidationErrors{"revision": "Reload this session before duplicating it."}
+	}
+	return p.store.Duplicate(ctx, principal.OwnerID, id, revision, archived)
+}
+
+// DuplicateTitle defines the visible title of an independent copy while
+// retaining a valid UTF-8 title within the persisted byte limit.
+func DuplicateTitle(source string) string {
+	const prefix = "Copy of "
+	available := MaxTitleBytes - len(prefix)
+	if len(source) > available {
+		source = source[:available]
+		for !utf8.ValidString(source) {
+			source = source[:len(source)-1]
+		}
+		source = strings.TrimSpace(source)
+	}
+	return prefix + source
 }
 func (p *Planner) Update(ctx context.Context, principal authorization.Principal, id string, revision int64, input Input) (Session, error) {
 	id, err := authorization.NormalizeUUID(id)

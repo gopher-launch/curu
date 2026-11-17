@@ -3,7 +3,9 @@ package session
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/gopher-launch/curu/internal/authorization"
 )
@@ -27,6 +29,10 @@ func (s *fakeStore) Find(context.Context, string, string, bool) (Session, error)
 }
 func (s *fakeStore) Create(_ context.Context, _ string, input Input) (Session, error) {
 	s.input = input
+	return s.item, s.err
+}
+func (s *fakeStore) Duplicate(_ context.Context, _ string, _ string, revision int64, archived bool) (Session, error) {
+	s.revision, s.archived = revision, archived
 	return s.item, s.err
 }
 func (s *fakeStore) Update(_ context.Context, _, _ string, revision int64, input Input) (Session, error) {
@@ -79,6 +85,34 @@ func TestCreateAllowsUndatedSessionWithEmptyBlock(t *testing.T) {
 	}
 	if store.input.Title != "Future plan" || store.input.Date != nil || len(store.input.Blocks) != 1 || store.input.Blocks[0].Name != "Arrival" {
 		t.Fatalf("stored input = %+v", store.input)
+	}
+}
+
+func TestDuplicateAuthorizesRevisionCheckedCurrentAndArchivedSources(t *testing.T) {
+	store := &fakeStore{item: Session{ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}}
+	planner := testPlanner(t, store)
+	if _, err := planner.Duplicate(context.Background(), owner, "cccccccc-cccc-4ccc-8ccc-cccccccccccc", 7, true); err != nil || store.revision != 7 || !store.archived {
+		t.Fatalf("Duplicate() error=%v store=%+v", err, store)
+	}
+	if _, err := planner.Duplicate(context.Background(), owner, "bad", 7, false); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Duplicate() malformed identity error = %v", err)
+	}
+	if _, err := planner.Duplicate(context.Background(), owner, "cccccccc-cccc-4ccc-8ccc-cccccccccccc", 0, false); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("Duplicate() invalid revision error = %v", err)
+	}
+	stranger := authorization.Principal{OwnerID: "dddddddd-dddd-4ddd-8ddd-dddddddddddd"}
+	if _, err := planner.Duplicate(context.Background(), stranger, "cccccccc-cccc-4ccc-8ccc-cccccccccccc", 7, false); !errors.Is(err, authorization.ErrDenied) {
+		t.Fatalf("Duplicate() other-owner error = %v", err)
+	}
+}
+
+func TestDuplicateTitleIsClearAndBoundedUTF8(t *testing.T) {
+	if got := DuplicateTitle("Tuesday practice"); got != "Copy of Tuesday practice" {
+		t.Fatalf("DuplicateTitle() = %q", got)
+	}
+	got := DuplicateTitle(strings.Repeat("é", MaxTitleBytes))
+	if len(got) > MaxTitleBytes || !utf8.ValidString(got) || !strings.HasPrefix(got, "Copy of ") {
+		t.Fatalf("bounded DuplicateTitle() bytes=%d valid=%t value=%q", len(got), utf8.ValidString(got), got)
 	}
 }
 

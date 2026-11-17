@@ -218,6 +218,9 @@ func (h *handler) editSession(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("saved") == "1" {
 		data.Status = "Saved."
 	}
+	if r.URL.Query().Get("duplicated") == "1" {
+		data.Status = "Session duplicated as an independent undated plan."
+	}
 	switch r.URL.Query().Get("placement") {
 	case "added":
 		data.Status = "Activity added and session changes saved."
@@ -439,6 +442,45 @@ func (h *handler) archiveSession(w http.ResponseWriter, r *http.Request) {
 }
 func (h *handler) restoreSession(w http.ResponseWriter, r *http.Request) {
 	h.changeSessionArchiveState(w, r, false)
+}
+
+func (h *handler) duplicateCurrentSession(w http.ResponseWriter, r *http.Request) {
+	h.duplicateSession(w, r, false)
+}
+
+func (h *handler) duplicateArchivedSession(w http.ResponseWriter, r *http.Request) {
+	h.duplicateSession(w, r, true)
+}
+
+func (h *handler) duplicateSession(w http.ResponseWriter, r *http.Request, archived bool) {
+	principal, ok := PrincipalFromContext(r.Context())
+	if !ok {
+		h.deny(w, r, http.StatusForbidden, "authorization_denied")
+		return
+	}
+	revision, ok := h.parseActionRevision(w, r)
+	if !ok {
+		return
+	}
+	item, err := h.sessions.Duplicate(r.Context(), principal, r.PathValue("id"), revision, archived)
+	if errors.Is(err, session.ErrConflict) {
+		http.Error(w, "The session changed. Reload it before duplicating it.", http.StatusConflict)
+		return
+	}
+	if errors.Is(err, session.ErrNotFound) {
+		h.notFound(w, r)
+		return
+	}
+	if errors.Is(err, authorization.ErrDenied) {
+		h.deny(w, r, http.StatusForbidden, "authorization_denied")
+		return
+	}
+	if err != nil {
+		h.serverError(w, "duplicate session", err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, "/sessions/"+item.ID+"/edit?duplicated=1", http.StatusSeeOther)
 }
 func (h *handler) changeSessionArchiveState(w http.ResponseWriter, r *http.Request, archived bool) {
 	principal, ok := PrincipalFromContext(r.Context())
