@@ -15,6 +15,7 @@
     form[role="search"] { display: flex; gap: .5rem; margin-block: 1rem; }
     input[type="search"] { flex: 1; min-width: 0; padding: .65rem; }
     button { padding: .65rem 1rem; }
+    button, summary, .touch-link { min-height: 2.75rem; }
     label { display: block; font-weight: 700; margin-top: 1rem; }
     input[type="text"], input[type="number"], input[type="date"], textarea { box-sizing: border-box; padding: .55rem; width: 100%; }
     textarea { min-height: 8rem; }
@@ -27,6 +28,29 @@
     .activity-list p { margin: .25rem 0; }
     .muted { opacity: .75; }
     .markdown { overflow-wrap: anywhere; }
+    .plan-outline { border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: .5rem; padding: .75rem 1rem; }
+    .plan-outline h2 { font-size: 1rem; margin: 0 0 .5rem; }
+    .plan-outline ol { margin-block: .25rem; padding-left: 1.5rem; }
+    .plan-outline a, .touch-link { align-items: center; display: inline-flex; min-height: 2.75rem; overflow-wrap: anywhere; }
+    .reader-actions { align-items: center; background: Canvas; border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); display: flex; gap: 1rem; justify-content: space-between; padding-block: .5rem; position: sticky; top: 0; z-index: 1; }
+    .session-block-reader { border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent); padding-block: 1rem; scroll-margin-top: 4rem; }
+    .session-block-reader h2 { margin-bottom: .35rem; }
+    .block-facts, .activity-facts { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin-block: .35rem; }
+    .session-activity-list { list-style: none; padding: 0; }
+    .activity-reader { border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: .5rem; margin-block: .65rem; scroll-margin-top: 4rem; }
+    .activity-reader summary { cursor: pointer; padding: .75rem; }
+    .activity-reader[open] summary { border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+    .activity-reader-body { padding: .25rem .75rem .75rem; }
+    @media (max-width: 34rem) {
+      header, main { padding: .75rem; }
+      header nav { line-height: 1.8; }
+      h1 { font-size: 1.65rem; }
+      h2 { font-size: 1.3rem; }
+      .reader-actions { margin-inline: -.75rem; padding-inline: .75rem; }
+      .block-facts, .activity-facts { display: block; }
+      .block-facts span, .activity-facts span { display: block; margin-block: .2rem; }
+      .activity-reader summary { padding: .85rem .75rem; }
+    }
   </style>
 </head>
 <body>

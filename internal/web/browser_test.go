@@ -88,6 +88,95 @@ func TestSessionReorderRetainsBrowserFocusAndViewport(t *testing.T) {
 	}
 }
 
+func TestPhoneSessionReaderPreservesExpansionAndNavigationContext(t *testing.T) {
+	browserPath := findChrome(t)
+	const (
+		sessionID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockID   = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+		targetID  = "88888888-8888-4888-8888-888888888888"
+	)
+	placements := make([]session.Placement, 10)
+	for i := range placements {
+		id := fmt.Sprintf("dddddddd-dddd-4ddd-8ddd-%012d", i+1)
+		if i == 7 {
+			id = targetID
+		}
+		duration := 60
+		placements[i] = session.Placement{ID: id, Title: fmt.Sprintf("Warmup activity %d", i+1), Summary: "Short field cue", ContentMarkdown: strings.Repeat("Readable copied instructions. ", 12), DurationSeconds: &duration}
+	}
+	planner := &fakeSessionPlanner{item: session.Session{
+		ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Phone field plan", Revision: 3,
+		Blocks: []session.Block{{ID: blockID, Name: "Ten-activity warmup", Intent: "Keep everyone moving", Placements: placements}},
+	}}
+	application := newTestHandlerWithSessions(t, planner)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer owner")
+		application.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+
+	allocatorOptions := append(chromedp.DefaultExecAllocatorOptions[:],
+		chromedp.ExecPath(browserPath),
+		chromedp.Flag("ignore-certificate-errors", true),
+		chromedp.WindowSize(390, 844),
+	)
+	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
+	defer cancelAllocator()
+	browser, cancelBrowser := chromedp.NewContext(allocator)
+	defer cancelBrowser()
+	ctx, cancel := context.WithTimeout(browser, 20*time.Second)
+	defer cancel()
+
+	targetSelector := `#activity-` + targetID
+	var noHorizontalOverflow, targetVisible, actionsVisible bool
+	var summaryHeight, summaryTopBefore, summaryTopAfter float64
+	if err := chromedp.Run(ctx,
+		chromedp.EmulateViewport(390, 844),
+		chromedp.Navigate(server.URL+"/sessions/"+sessionID),
+		chromedp.WaitVisible(`#plan-outline`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.documentElement.scrollWidth <= window.innerWidth`, &noHorizontalOverflow),
+		chromedp.Click(`a[href="#activity-`+targetID+`"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("open phone reader and navigate outline: %v", err)
+	}
+	if err := waitForBrowserHash(ctx, "#activity-"+targetID); err != nil {
+		t.Fatalf("wait for activity navigation: %v", err)
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.Evaluate(`(function(){var r=document.querySelector("`+targetSelector+`").getBoundingClientRect();return r.bottom>0&&r.top<window.innerHeight})()`, &targetVisible),
+		chromedp.Evaluate(`(function(){var r=document.querySelector(".reader-actions").getBoundingClientRect();return r.bottom>0&&r.top<window.innerHeight})()`, &actionsVisible),
+		chromedp.Evaluate(`document.querySelector("`+targetSelector+` > summary").getBoundingClientRect().height`, &summaryHeight),
+		chromedp.Evaluate(`document.querySelector("`+targetSelector+` > summary").getBoundingClientRect().top`, &summaryTopBefore),
+		chromedp.Click(targetSelector+` > summary`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector("`+targetSelector+` > summary").getBoundingClientRect().top`, &summaryTopAfter),
+	); err != nil {
+		t.Fatalf("expand phone reader activity: %v", err)
+	}
+	var expanded bool
+	if err := chromedp.Run(ctx,
+		chromedp.Evaluate(`document.querySelector("`+targetSelector+`").open`, &expanded),
+		chromedp.Click(targetSelector+` a[href="#plan-outline"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("return to phone plan outline: %v", err)
+	}
+	if err := waitForBrowserHash(ctx, "#plan-outline"); err != nil {
+		t.Fatalf("wait for plan-outline navigation: %v", err)
+	}
+	var stillExpanded, outlineVisible bool
+	if err := chromedp.Run(ctx,
+		chromedp.Evaluate(`document.querySelector("`+targetSelector+`").open`, &stillExpanded),
+		chromedp.Evaluate(`(function(){var r=document.getElementById("plan-outline").getBoundingClientRect();return r.bottom>0&&r.top<window.innerHeight})()`, &outlineVisible),
+	); err != nil {
+		t.Fatalf("inspect retained phone reader context: %v", err)
+	}
+	if !noHorizontalOverflow || !targetVisible || !actionsVisible || summaryHeight < 44 || !expanded || !stillExpanded || !outlineVisible {
+		t.Fatalf("phone reader overflow=%t target=%t actions=%t summaryHeight=%.1f expanded=%t retained=%t outline=%t", noHorizontalOverflow, targetVisible, actionsVisible, summaryHeight, expanded, stillExpanded, outlineVisible)
+	}
+	if delta := summaryTopAfter - summaryTopBefore; delta < -1 || delta > 1 {
+		t.Fatalf("expansion moved the activity summary by %.1fpx", delta)
+	}
+}
+
 func TestLargeSessionConflictTransfersRecoverySnapshotWithoutPostingItOrdinarily(t *testing.T) {
 	browserPath := findChrome(t)
 	const sessionID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"

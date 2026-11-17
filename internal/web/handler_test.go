@@ -237,6 +237,88 @@ func TestSessionDetailRendersPlacementSnapshotWithoutLibraryLookup(t *testing.T)
 	}
 }
 
+func TestPhoneSessionReaderWalksCompleteReferencePlan(t *testing.T) {
+	t.Parallel()
+	const sessionID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	placementNumber := 0
+	placements := func(count int, prefix string) []session.Placement {
+		items := make([]session.Placement, count)
+		for i := range items {
+			placementNumber++
+			duration := 60
+			items[i] = session.Placement{
+				ID:              fmt.Sprintf("dddddddd-dddd-4ddd-8ddd-%012d", placementNumber),
+				Title:           fmt.Sprintf("%s %d", prefix, i+1),
+				Summary:         "Compact field cue",
+				ContentMarkdown: "Keep the group moving and scan for support.",
+				DurationSeconds: &duration,
+				Progressions:    []session.PlacementProgression{{Title: "Progress", ContentMarkdown: "Add pressure when ready."}},
+			}
+		}
+		return items
+	}
+	block := func(position int, name string, count int) session.Block {
+		return session.Block{ID: fmt.Sprintf("cccccccc-cccc-4ccc-8ccc-%012d", position), Name: name, Intent: "Clear field intent", Placements: placements(count, name)}
+	}
+	planner := &fakeSessionPlanner{item: session.Session{
+		ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Complete field session", Revision: 3,
+		Blocks: []session.Block{
+			block(1, "Arrival", 3),
+			block(2, "Dynamic warmup", 10),
+			block(3, "Main block 1", 2),
+			block(4, "Main block 2", 2),
+			block(5, "Main block 3", 2),
+			block(6, "Main block 4", 2),
+			block(7, "Constraint game", 1),
+			block(8, "Reflection and cheer", 1),
+			block(9, "Cooldown and stretch", 1),
+		},
+	}}
+	handler := newTestHandlerWithSessions(t, planner)
+	request := httptest.NewRequest(http.MethodGet, "/sessions/"+sessionID, nil)
+	request.Header.Set("Authorization", "Bearer owner")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	body := response.Body.String()
+
+	for _, wanted := range []string{
+		`<meta name="viewport" content="width=device-width, initial-scale=1">`,
+		`@media (max-width: 34rem)`,
+		`min-height: 2.75rem`,
+		`aria-label="Plan outline"`,
+		`class="reader-actions"`,
+		`href="/sessions/` + sessionID + `/edit"`,
+		`id="block-cccccccc-cccc-4ccc-8ccc-000000000002"`,
+		`href="#activity-dddddddd-dddd-4ddd-8ddd-000000000004"`,
+		"Arrival", "Dynamic warmup", "Main block 4", "Constraint game", "Reflection and cheer", "Cooldown and stretch",
+		"Keep the group moving and scan for support.", "Add pressure when ready.", "Back to plan outline",
+	} {
+		if response.Code != http.StatusOK || !strings.Contains(body, wanted) {
+			t.Fatalf("phone reader omitted %q: status=%d body=%q", wanted, response.Code, body)
+		}
+	}
+	if got, want := strings.Count(body, `<details class="activity-reader"`), placementNumber; got != want {
+		t.Fatalf("expandable activity count = %d, want %d", got, want)
+	}
+	if strings.Contains(body, `<details class="activity-reader" open`) {
+		t.Fatal("activity instructions should start collapsed for a compact outline")
+	}
+	if strings.Contains(body, `id="session-form"`) || strings.Contains(body, `name="block_name"`) {
+		t.Fatal("reading view must remain separate from the session editor")
+	}
+
+	editRequest := httptest.NewRequest(http.MethodGet, "/sessions/"+sessionID+"/edit", nil)
+	editRequest.Header.Set("Authorization", "Bearer owner")
+	editResponse := httptest.NewRecorder()
+	handler.ServeHTTP(editResponse, editRequest)
+	editBody := editResponse.Body.String()
+	for _, wanted := range []string{`aria-label="Editable plan outline"`, "Jump directly to any saved part of the growing plan.", `href="#item-cccccccc-cccc-4ccc-8ccc-000000000009"`, `href="#item-dddddddd-dddd-4ddd-8ddd-000000000024"`} {
+		if editResponse.Code != http.StatusOK || !strings.Contains(editBody, wanted) {
+			t.Fatalf("editor outline omitted %q: status=%d body=%q", wanted, editResponse.Code, editBody)
+		}
+	}
+}
+
 func TestSessionTimingEditorPersistsSecondsAndShowsNonBlockingWarnings(t *testing.T) {
 	t.Parallel()
 	const (

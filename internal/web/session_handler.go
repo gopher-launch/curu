@@ -24,6 +24,7 @@ type sessionListData struct {
 }
 type sessionSummaryView struct{ ID, Title, Date string }
 type sessionBlockView struct {
+	ID                                   string
 	Position                             int
 	Name, Intent, Notes, ObservationLens string
 	Allocation, Timing                   string
@@ -32,6 +33,7 @@ type sessionBlockView struct {
 	Placements                           []sessionPlacementView
 }
 type sessionPlacementView struct {
+	ID                                                        string
 	Position                                                  int
 	Title, Summary, RecommendedDuration, Duration, LocalNotes string
 	Phase, Theme                                              string
@@ -160,13 +162,13 @@ func (h *handler) sessionDetailDataFromItem(r *http.Request, item session.Sessio
 	}
 	for i, block := range item.Blocks {
 		blockTiming := timing.Blocks[i]
-		view := sessionBlockView{Position: i + 1, Name: block.Name, Intent: block.Intent, Notes: block.Notes, ObservationLens: block.ObservationLens, Allocation: formatDuration(block.AllocationSeconds), Timing: formatBlockTiming(blockTiming), TimingComplete: blockTiming.Complete, TimingWarnings: blockTiming.Warnings, Placements: make([]sessionPlacementView, len(block.Placements))}
+		view := sessionBlockView{ID: block.ID, Position: i + 1, Name: block.Name, Intent: block.Intent, Notes: block.Notes, ObservationLens: block.ObservationLens, Allocation: formatDuration(block.AllocationSeconds), Timing: formatBlockTiming(blockTiming), TimingComplete: blockTiming.Complete, TimingWarnings: blockTiming.Warnings, Placements: make([]sessionPlacementView, len(block.Placements))}
 		for j, placement := range block.Placements {
 			content, renderErr := RenderMarkdown(placement.ContentMarkdown)
 			if renderErr != nil {
 				return sessionDetailData{}, renderErr
 			}
-			placementView := sessionPlacementView{Position: j + 1, Title: placement.Title, Summary: placement.Summary, Content: content, RecommendedDuration: formatDuration(placement.RecommendedDurationSeconds), Duration: formatDuration(placement.DurationSeconds), LocalNotes: placement.LocalNotes, Phase: placement.Phase, Theme: placement.Theme, Tags: placement.Tags, Progressions: make([]progressionView, len(placement.Progressions))}
+			placementView := sessionPlacementView{ID: placement.ID, Position: j + 1, Title: placement.Title, Summary: placement.Summary, Content: content, RecommendedDuration: formatDuration(placement.RecommendedDurationSeconds), Duration: formatDuration(placement.DurationSeconds), LocalNotes: placement.LocalNotes, Phase: placement.Phase, Theme: placement.Theme, Tags: placement.Tags, Progressions: make([]progressionView, len(placement.Progressions))}
 			for k, progression := range placement.Progressions {
 				rendered, renderErr := RenderMarkdown(progression.ContentMarkdown)
 				if renderErr != nil {
