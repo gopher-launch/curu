@@ -88,6 +88,66 @@ func TestSessionReorderRetainsBrowserFocusAndViewport(t *testing.T) {
 	}
 }
 
+func TestSessionDiscoveryFiltersDoNotDirtyOrBlockPlanSave(t *testing.T) {
+	browserPath := findChrome(t)
+	const (
+		sessionID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockID   = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	)
+	planner := &fakeSessionPlanner{item: session.Session{
+		ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Filter-safe plan", Revision: 4,
+		Blocks: []session.Block{{ID: blockID, Name: "Warmup"}},
+	}}
+	application := newTestHandlerWithSessions(t, planner)
+	posted := make(chan string, 1)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer owner")
+		if r.Method == http.MethodPost {
+			r.Header.Set("Origin", "https://curu.example")
+		}
+		application.ServeHTTP(w, r)
+		if r.Method == http.MethodPost {
+			posted <- planner.operation
+		}
+	}))
+	defer server.Close()
+
+	allocatorOptions := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(browserPath), chromedp.Flag("ignore-certificate-errors", true))
+	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
+	defer cancelAllocator()
+	browser, cancelBrowser := chromedp.NewContext(allocator)
+	defer cancelBrowser()
+	ctx, cancel := context.WithTimeout(browser, 20*time.Second)
+	defer cancel()
+
+	const saveButton = `button[type="submit"]:not([formaction])`
+	var saveState string
+	var sessionValid, discoveryValid bool
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
+		chromedp.WaitVisible(`#activity-min-duration-filter`, chromedp.ByQuery),
+		chromedp.Evaluate(`(function(){var input=document.getElementById("activity-min-duration-filter");input.value="86401";input.dispatchEvent(new Event("input",{bubbles:true}))})()`, nil),
+		chromedp.Text(`#save-state`, &saveState, chromedp.ByQuery),
+		chromedp.Evaluate(`document.getElementById("session-form").checkValidity()`, &sessionValid),
+		chromedp.Evaluate(`document.getElementById("activity-discovery-form").checkValidity()`, &discoveryValid),
+		chromedp.Click(saveButton, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("exercise invalid discovery filter and save plan: %v", err)
+	}
+	var postedOperation string
+	select {
+	case postedOperation = <-posted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("valid plan save was suppressed by the invalid discovery filter")
+	}
+	if saveState != "No unsaved changes." || !sessionValid || discoveryValid {
+		t.Fatalf("discovery isolation saveState=%q sessionValid=%t discoveryValid=%t", saveState, sessionValid, discoveryValid)
+	}
+	if postedOperation != "update" || planner.input.Title != "Filter-safe plan" {
+		t.Fatalf("plan save operation/input = %q/%+v", postedOperation, planner.input)
+	}
+}
+
 func TestPhoneSessionReaderPreservesExpansionAndNavigationContext(t *testing.T) {
 	browserPath := findChrome(t)
 	const (

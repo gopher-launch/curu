@@ -507,7 +507,9 @@ func TestSessionEditorSelectsAndChangesPlacementsWithoutLosingEnteredData(t *tes
 	shown := httptest.NewRecorder()
 	handler.ServeHTTP(shown, edit)
 	for _, wanted := range []string{"Old snapshot", "Watch feet", "Evasion game", "Find an activity", "retaining plan-local notes and duration", "event.submitter", "submitter.formAction",
-		`id="activity-phase-filter"`, `id="activity-theme-filter"`, `id="activity-tag-filter"`, `data-activity-phase="Warmup"`, `data-activity-theme="Evasion"`, `data-activity-tags="ball,scan"`, `data-activity-duration="480"`, "filter in place and do not submit", "No current activities match all active discovery criteria", "duration>=minimum"} {
+		`id="activity-discovery-form"`, `id="activity-phase-filter" form="activity-discovery-form"`, `id="activity-theme-filter" form="activity-discovery-form"`, `id="activity-tag-filter" form="activity-discovery-form"`,
+		`id="activity-min-duration-filter" form="activity-discovery-form"`, `data-activity-phase="Warmup"`, `data-activity-theme="Evasion"`, `data-activity-tags="ball,scan"`, `data-activity-duration="480"`,
+		"filter in place without submitting, reloading, marking plan content dirty, or participating in plan validation", "event.target.form===sessionForm", "No current activities match all active discovery criteria", "duration>=minimum"} {
 		if shown.Code != http.StatusOK || !strings.Contains(shown.Body.String(), wanted) {
 			t.Fatalf("editor omitted %q: status=%d body=%q", wanted, shown.Code, shown.Body.String())
 		}
