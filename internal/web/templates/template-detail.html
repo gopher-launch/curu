@@ -1,0 +1,9 @@
+{{define "template-detail"}}{{template "layout-start" .}}
+  <p><a href="{{if .Archived}}/templates/archived{{else}}/templates{{end}}">← {{if .Archived}}Archived{{else}}All{{end}} templates</a></p>
+  <article><h1>{{.Title}}</h1>
+    {{if .Archived}}<p>This template is archived and hidden from current templates.</p><form action="/templates/{{.ID}}/restore" method="post">{{template "csrf-field" .}}<input type="hidden" name="revision" value="{{.Revision}}"><button type="submit">Restore template</button></form>
+    {{else}}<p><a href="/templates/{{.ID}}/edit">Edit this template</a></p><form action="/templates/{{.ID}}/archive" method="post">{{template "csrf-field" .}}<input type="hidden" name="revision" value="{{.Revision}}"><button type="submit">Archive template</button></form>{{end}}
+    {{if .Intent}}<p><strong>Intent:</strong> {{.Intent}}</p>{{end}}{{if .Allocation}}<p><strong>Template allocation:</strong> {{.Allocation}}</p>{{end}}
+    {{if .Blocks}}<section><h2>Reusable blocks</h2>{{range .Blocks}}<section><h3>{{.Position}}. {{.Name}}</h3>{{if .Intent}}<p><strong>Intent:</strong> {{.Intent}}</p>{{end}}{{if .ObservationLens}}<p><strong>Observation lens:</strong> {{.ObservationLens}}</p>{{end}}{{if .Allocation}}<p><strong>Allocation:</strong> {{.Allocation}}</p>{{end}}{{if .Placements}}<ol>{{range .Placements}}<li><h4>{{.Title}}</h4>{{if .Duration}}<p><strong>Default duration:</strong> {{.Duration}}</p>{{end}}{{if .Summary}}<p>{{.Summary}}</p>{{end}}<div class="markdown">{{.Content}}</div>{{if .Progressions}}<h5>Progressions</h5><ol>{{range .Progressions}}<li>{{if .Title}}<strong>{{.Title}}</strong>{{end}}<div class="markdown">{{.Content}}</div></li>{{end}}</ol>{{end}}</li>{{end}}</ol>{{else}}<p class="muted">No activities in this block.</p>{{end}}</section>{{end}}</section>{{else}}<p>This template has no blocks.</p>{{end}}
+  </article>
+{{template "layout-end" .}}{{end}}

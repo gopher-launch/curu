@@ -51,7 +51,7 @@ func ClientAddressFromRequest(r *http.Request) (netip.Addr, bool) {
 func (h *handler) protectBrowserRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit := int64(maxRequestBody)
-		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/sessions/") && strings.HasSuffix(r.URL.Path, "/recovery-draft") {
+		if r.Method == http.MethodPost && (strings.HasPrefix(r.URL.Path, "/sessions/") || strings.HasPrefix(r.URL.Path, "/templates/")) && strings.HasSuffix(r.URL.Path, "/recovery-draft") {
 			limit = maxRecoveryRequestBody
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)

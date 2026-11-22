@@ -1,0 +1,5 @@
+{{define "template-list"}}{{template "layout-start" .}}
+  <h1>{{if .Archived}}Archived templates{{else}}Session templates{{end}}</h1>
+  {{if .Archived}}<p><a href="/templates">← Current templates</a></p>{{else}}<p><a href="/templates/archived">View archived templates</a> · <a href="/template-recovery-drafts">Recovery copies</a></p><p class="muted">Create a template from a current or deliberately selected archived session.</p>{{end}}
+  {{if .Sessions}}<ul class="activity-list">{{range .Sessions}}<li><h2><a href="/templates/{{.ID}}{{if $.Archived}}/archived{{end}}">{{.Title}}</a></h2></li>{{end}}</ul>{{else}}<p>There are no {{if .Archived}}archived{{else}}current{{end}} templates.</p>{{end}}
+{{template "layout-end" .}}{{end}}

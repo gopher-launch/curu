@@ -21,6 +21,7 @@ type sessionListData struct {
 	pageData
 	Sessions []sessionSummaryView
 	Archived bool
+	Template bool
 }
 type sessionSummaryView struct{ ID, Title, Date string }
 type sessionBlockView struct {
@@ -49,6 +50,7 @@ type sessionDetailData struct {
 	TimingWarnings                        []string
 	Revision                              int64
 	Archived                              bool
+	Template                              bool
 	Blocks                                []sessionBlockView
 }
 type sessionPlacementFormView struct {
@@ -75,6 +77,8 @@ type sessionFormData struct {
 	RecoverySnapshot, RecoveryAction, RecoveryBlockID, RecoveryPlacementID, RecoveryTargetBlockID, RecoveryActivityID string
 	Blocks                                                                                                            []sessionBlockFormView
 	Activities                                                                                                        []activitySummaryView
+	Template                                                                                                          bool
+	BasePath                                                                                                          string
 }
 
 type sessionRecoveryDraftListData struct {
@@ -183,7 +187,7 @@ func (h *handler) sessionDetailDataFromItem(r *http.Request, item session.Sessio
 	return data, nil
 }
 func (h *handler) newSession(w http.ResponseWriter, r *http.Request) {
-	h.render(w, "session-form", sessionFormData{pageData: h.page(r, "New session · Curu"), Heading: "New session", Action: "/sessions", SaveLabel: "Create session"})
+	h.render(w, "session-form", sessionFormData{pageData: h.page(r, "New session · Curu"), Heading: "New session", Action: "/sessions", SaveLabel: "Create session", BasePath: "/sessions"})
 }
 func (h *handler) editSession(w http.ResponseWriter, r *http.Request) {
 	principal, ok := PrincipalFromContext(r.Context())
@@ -528,7 +532,10 @@ func (h *handler) parseSessionForm(w http.ResponseWriter, r *http.Request, headi
 		h.rejectInput(w, http.StatusBadRequest)
 		return session.Input{}, sessionFormData{}, false
 	}
-	data := sessionFormData{pageData: h.page(r, heading+" · Curu"), Heading: heading, Action: action, SaveLabel: label, Title: r.PostForm.Get("title"), Date: r.PostForm.Get("date"), GroupContext: r.PostForm.Get("group_context"), Intent: r.PostForm.Get("intent"), Revision: r.PostForm.Get("revision"), Allocation: r.PostForm.Get("allocation_seconds"), RecoverySnapshot: r.PostForm.Get("recovery_snapshot")}
+	data := sessionFormData{pageData: h.page(r, heading+" · Curu"), Heading: heading, Action: action, SaveLabel: label, Title: r.PostForm.Get("title"), Date: r.PostForm.Get("date"), GroupContext: r.PostForm.Get("group_context"), Intent: r.PostForm.Get("intent"), Revision: r.PostForm.Get("revision"), Allocation: r.PostForm.Get("allocation_seconds"), RecoverySnapshot: r.PostForm.Get("recovery_snapshot"), BasePath: "/sessions"}
+	if strings.HasPrefix(action, "/templates/") {
+		data.Template, data.BasePath = true, "/templates"
+	}
 	ids, names, intents, notes, lenses, allocations := r.PostForm["block_id"], r.PostForm["block_name"], r.PostForm["block_intent"], r.PostForm["block_notes"], r.PostForm["block_observation_lens"], r.PostForm["block_allocation_seconds"]
 	// Empty IDs are valid for newly added blocks, but an edit must submit one ID
 	// field per block. Otherwise an old or malformed editor could replace stable
@@ -538,6 +545,9 @@ func (h *handler) parseSessionForm(w http.ResponseWriter, r *http.Request, headi
 	}
 	if len(allocations) == 0 && len(names) > 0 {
 		allocations = make([]string, len(names))
+	}
+	if len(notes) == 0 && len(names) > 0 {
+		notes = make([]string, len(names))
 	}
 	if len(ids) != len(names) || len(names) != len(intents) || len(names) != len(notes) || len(names) != len(lenses) || len(names) != len(allocations) || len(names) > session.MaxBlocks {
 		h.rejectInput(w, http.StatusBadRequest)
@@ -560,6 +570,9 @@ func (h *handler) parseSessionForm(w http.ResponseWriter, r *http.Request, headi
 		placementDurations := r.PostForm["placement_duration_seconds_"+view.ID]
 		if len(placementDurations) == 0 && len(placementIDs) > 0 {
 			placementDurations = make([]string, len(placementIDs))
+		}
+		if len(placementNotes) == 0 && len(placementIDs) > 0 {
+			placementNotes = make([]string, len(placementIDs))
 		}
 		if len(placementIDs) != len(placementNotes) || len(placementIDs) != len(placementDurations) || len(placementIDs) > session.MaxPlacementsPerBlock {
 			h.rejectInput(w, http.StatusBadRequest)
@@ -585,7 +598,7 @@ func (h *handler) parseSessionForm(w http.ResponseWriter, r *http.Request, headi
 	return input, data, true
 }
 func sessionFormFromItem(page pageData, item session.Session) sessionFormData {
-	data := sessionFormData{pageData: page, Heading: "Edit session", Action: "/sessions/" + item.ID, SaveLabel: "Save changes", ID: item.ID, Title: item.Title, GroupContext: item.GroupContext, Intent: item.Intent, Revision: strconv.FormatInt(item.Revision, 10), Allocation: timingInput(item.AllocationSeconds)}
+	data := sessionFormData{pageData: page, Heading: "Edit session", Action: "/sessions/" + item.ID, SaveLabel: "Save changes", ID: item.ID, Title: item.Title, GroupContext: item.GroupContext, Intent: item.Intent, Revision: strconv.FormatInt(item.Revision, 10), Allocation: timingInput(item.AllocationSeconds), BasePath: "/sessions"}
 	if item.Date != nil {
 		data.Date = item.Date.Format("2006-01-02")
 	}

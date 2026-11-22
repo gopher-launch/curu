@@ -144,6 +144,20 @@ func TestPostgresBackupRestoreRecovery(t *testing.T) {
 	if _, err := sessionRepository.SaveRecoveryDraft(ctx, ownerID, savedSession.ID, savedSession.Revision-1, savedSession, session.PlacementAction{Kind: session.MovePlacementAction, PlacementID: savedSession.Blocks[0].Placements[0].ID, TargetBlockID: savedSession.Blocks[0].ID}, false); err != nil {
 		t.Fatalf("save session recovery draft fixture: %v", err)
 	}
+	templateRepository, err := database.NewTemplateRepository(source)
+	if err != nil {
+		t.Fatalf("create template repository: %v", err)
+	}
+	savedTemplate, err := templateRepository.CreateTemplateFromSession(ctx, ownerID, savedSession.ID, savedSession.Revision, false)
+	if err != nil {
+		t.Fatalf("save recovery template fixture: %v", err)
+	}
+	if _, err := templateRepository.SaveRecoveryDraft(ctx, ownerID, savedTemplate.ID, savedTemplate.Revision, savedTemplate, session.PlacementAction{}, false); err != nil {
+		t.Fatalf("save template recovery draft fixture: %v", err)
+	}
+	if _, err := templateRepository.Archive(ctx, ownerID, savedTemplate.ID, savedTemplate.Revision, true); err != nil {
+		t.Fatalf("archive recovery template fixture: %v", err)
+	}
 	if _, err := sessionRepository.Archive(ctx, ownerID, savedSession.ID, savedSession.Revision, true); err != nil {
 		t.Fatalf("archive recovery session fixture: %v", err)
 	}
@@ -155,10 +169,10 @@ func TestPostgresBackupRestoreRecovery(t *testing.T) {
 		t.Fatalf("close recovery source: %v", err)
 	}
 	if expected.Activities != seed.ExpectedActivities || expected.ActivityProgressions != seed.ExpectedProgressions ||
-		expected.ActivityRecoveryDrafts != 1 || expected.SessionRecoveryDrafts != 1 || expected.DatasetInitializations != 1 || expected.ArchivedActivities != 1 || expected.ActivityOwners != 1 {
+		expected.ActivityRecoveryDrafts != 1 || expected.SessionRecoveryDrafts != 1 || expected.TemplateRecoveryDrafts != 1 || expected.DatasetInitializations != 1 || expected.ArchivedActivities != 1 || expected.ActivityOwners != 1 {
 		t.Fatalf("source manifest = %+v, want complete edited seed fixture", expected)
 	}
-	if expected.Sessions != 1 || expected.ArchivedSessions != 1 || expected.SessionOwners != 1 || expected.SessionBlocks != 1 || expected.SessionPlacements != 1 || expected.PlacementProgressions != int64(len(library.Activities[0].Progressions)) {
+	if expected.Sessions != 1 || expected.ArchivedSessions != 1 || expected.Templates != 1 || expected.ArchivedTemplates != 1 || expected.SessionOwners != 1 || expected.SessionBlocks != 2 || expected.SessionPlacements != 2 || expected.PlacementProgressions != int64(2*len(library.Activities[0].Progressions)) {
 		t.Fatalf("source session manifest = %+v", expected)
 	}
 

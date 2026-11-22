@@ -28,8 +28,11 @@ type Manifest struct {
 	ActivityProgressions   int64  `json:"activity_progressions"`
 	ActivityRecoveryDrafts int64  `json:"activity_recovery_drafts"`
 	SessionRecoveryDrafts  int64  `json:"session_recovery_drafts"`
+	TemplateRecoveryDrafts int64  `json:"template_recovery_drafts"`
 	Sessions               int64  `json:"sessions"`
 	ArchivedSessions       int64  `json:"archived_sessions"`
+	Templates              int64  `json:"templates"`
+	ArchivedTemplates      int64  `json:"archived_templates"`
 	SessionOwners          int64  `json:"session_owners"`
 	SessionBlocks          int64  `json:"session_blocks"`
 	SessionPlacements      int64  `json:"session_placements"`
@@ -78,9 +81,12 @@ func captureSnapshot(ctx context.Context, db *gorm.DB) (Manifest, error) {
 		{&manifest.ActivityOwners, "SELECT count(DISTINCT owner_id) FROM curu.activities"},
 		{&manifest.ActivityProgressions, "SELECT count(*) FROM curu.activity_progressions"},
 		{&manifest.ActivityRecoveryDrafts, "SELECT count(*) FROM curu.activity_recovery_drafts"},
-		{&manifest.SessionRecoveryDrafts, "SELECT count(*) FROM curu.session_recovery_drafts"},
-		{&manifest.Sessions, "SELECT count(*) FROM curu.sessions"},
-		{&manifest.ArchivedSessions, "SELECT count(*) FROM curu.sessions WHERE archived_at IS NOT NULL"},
+		{&manifest.SessionRecoveryDrafts, "SELECT count(*) FROM curu.session_recovery_drafts WHERE aggregate_kind='session'"},
+		{&manifest.TemplateRecoveryDrafts, "SELECT count(*) FROM curu.session_recovery_drafts WHERE aggregate_kind='template'"},
+		{&manifest.Sessions, "SELECT count(*) FROM curu.sessions WHERE aggregate_kind='session'"},
+		{&manifest.ArchivedSessions, "SELECT count(*) FROM curu.sessions WHERE aggregate_kind='session' AND archived_at IS NOT NULL"},
+		{&manifest.Templates, "SELECT count(*) FROM curu.sessions WHERE aggregate_kind='template'"},
+		{&manifest.ArchivedTemplates, "SELECT count(*) FROM curu.sessions WHERE aggregate_kind='template' AND archived_at IS NOT NULL"},
 		{&manifest.SessionOwners, "SELECT count(DISTINCT owner_id) FROM curu.sessions"},
 		{&manifest.SessionBlocks, "SELECT count(*) FROM curu.session_blocks"},
 		{&manifest.SessionPlacements, "SELECT count(*) FROM curu.session_activity_placements"},
@@ -115,11 +121,11 @@ func captureSnapshot(ctx context.Context, db *gorm.DB) (Manifest, error) {
 			to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
 			to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))::text AS value
 			FROM curu.activity_recovery_drafts ORDER BY id`},
-		{"session_recovery_drafts", `SELECT jsonb_build_array(id, owner_id, session_id, base_revision, payload,
+		{"session_recovery_drafts", `SELECT jsonb_build_array(id, owner_id, session_id, aggregate_kind, base_revision, payload,
 			to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
 			to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))::text AS value
 			FROM curu.session_recovery_drafts ORDER BY id`},
-		{"sessions", `SELECT jsonb_build_array(id, owner_id, title, session_date, group_context, intent, allocation_seconds, revision,
+		{"sessions", `SELECT jsonb_build_array(id, owner_id, aggregate_kind, title, session_date, group_context, intent, allocation_seconds, revision,
 			to_char(archived_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
 			to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
 			to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))::text AS value

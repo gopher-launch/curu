@@ -1,0 +1,6 @@
+{{define "template-recovery-draft"}}{{template "layout-start" .}}
+  <p class="save-state" role="status">Recovery copy saved and verified. The current template was not changed.</p><h1>{{.Title}}</h1>
+  <p class="muted">This copy retains the conflicting reusable content and attempted <strong>{{.ActionDescription}}</strong> action. <a href="{{.CurrentURL}}">Reload current truth deliberately</a>.</p>
+  {{if .Intent}}<p><strong>Intent:</strong> {{.Intent}}</p>{{end}}{{range .Blocks}}<section><h2>{{.Position}}. {{.Name}}</h2>{{if .Intent}}<p><strong>Intent:</strong> {{.Intent}}</p>{{end}}{{if .ObservationLens}}<p><strong>Observation lens:</strong> {{.ObservationLens}}</p>{{end}}{{range .Placements}}<article><h3>{{.Title}}</h3><div class="markdown">{{.Content}}</div></article>{{end}}</section>{{end}}
+  <form action="/template-recovery-drafts/{{.DraftID}}/discard" method="post">{{template "csrf-field" .}}<button type="submit">Discard recovery copy</button></form>
+{{template "layout-end" .}}{{end}}

@@ -19,10 +19,10 @@ type sessionRecoveryDraftPayload struct {
 }
 
 type sessionRecoveryDraftRow struct {
-	ID, OwnerID, SessionID string
-	BaseRevision           int64
-	Payload                json.RawMessage `gorm:"type:jsonb"`
-	CreatedAt, UpdatedAt   time.Time
+	ID, OwnerID, SessionID, AggregateKind string
+	BaseRevision                          int64
+	Payload                               json.RawMessage `gorm:"type:jsonb"`
+	CreatedAt, UpdatedAt                  time.Time
 }
 
 func (sessionRecoveryDraftRow) TableName() string { return "curu.session_recovery_drafts" }
@@ -42,18 +42,18 @@ func (r *SessionRepository) SaveRecoveryDraft(ctx context.Context, ownerID, sess
 	now := time.Now().UTC()
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var count int64
-		if err := tx.Table("curu.sessions").Where("id=? AND owner_id=?", sessionID, ownerID).Count(&count).Error; err != nil {
+		if err := tx.Table("curu.sessions").Where("id=? AND owner_id=? AND aggregate_kind=?", sessionID, ownerID, r.kind).Count(&count).Error; err != nil {
 			return fmt.Errorf("resolve recovery session: %w", err)
 		}
 		if count == 0 {
 			return session.ErrNotFound
 		}
 		return tx.Exec(`INSERT INTO curu.session_recovery_drafts
-			(id, owner_id, session_id, base_revision, payload, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?::jsonb, ?, ?)
+			(id, owner_id, session_id, aggregate_kind, base_revision, payload, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?)
 			ON CONFLICT (owner_id, session_id) DO UPDATE
-			SET base_revision=EXCLUDED.base_revision, payload=EXCLUDED.payload, updated_at=EXCLUDED.updated_at`,
-			id, ownerID, sessionID, baseRevision, string(payload), now, now).Error
+			SET aggregate_kind=EXCLUDED.aggregate_kind, base_revision=EXCLUDED.base_revision, payload=EXCLUDED.payload, updated_at=EXCLUDED.updated_at`,
+			id, ownerID, sessionID, r.kind, baseRevision, string(payload), now, now).Error
 	})
 	if err != nil {
 		return session.RecoveryDraft{}, fmt.Errorf("save session recovery draft: %w", err)
@@ -63,7 +63,7 @@ func (r *SessionRepository) SaveRecoveryDraft(ctx context.Context, ownerID, sess
 
 func (r *SessionRepository) ListRecoveryDrafts(ctx context.Context, ownerID string) ([]session.RecoveryDraftSummary, error) {
 	var rows []sessionRecoveryDraftRow
-	if err := r.db.WithContext(ctx).Where("owner_id=?", ownerID).Order("updated_at DESC, id").Find(&rows).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("owner_id=? AND aggregate_kind=?", ownerID, r.kind).Order("updated_at DESC, id").Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("list session recovery drafts: %w", err)
 	}
 	items := make([]session.RecoveryDraftSummary, len(rows))
@@ -79,7 +79,7 @@ func (r *SessionRepository) ListRecoveryDrafts(ctx context.Context, ownerID stri
 
 func (r *SessionRepository) FindRecoveryDraft(ctx context.Context, ownerID, id string) (session.RecoveryDraft, error) {
 	var row sessionRecoveryDraftRow
-	err := r.db.WithContext(ctx).Where("owner_id=? AND id=?", ownerID, id).First(&row).Error
+	err := r.db.WithContext(ctx).Where("owner_id=? AND aggregate_kind=? AND id=?", ownerID, r.kind, id).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return session.RecoveryDraft{}, session.ErrNotFound
 	}
@@ -91,7 +91,7 @@ func (r *SessionRepository) FindRecoveryDraft(ctx context.Context, ownerID, id s
 
 func (r *SessionRepository) findRecoveryDraftForSession(ctx context.Context, ownerID, sessionID string) (session.RecoveryDraft, error) {
 	var row sessionRecoveryDraftRow
-	err := r.db.WithContext(ctx).Where("owner_id=? AND session_id=?", ownerID, sessionID).First(&row).Error
+	err := r.db.WithContext(ctx).Where("owner_id=? AND aggregate_kind=? AND session_id=?", ownerID, r.kind, sessionID).First(&row).Error
 	if err != nil {
 		return session.RecoveryDraft{}, fmt.Errorf("verify session recovery draft: %w", err)
 	}
@@ -99,7 +99,7 @@ func (r *SessionRepository) findRecoveryDraftForSession(ctx context.Context, own
 }
 
 func (r *SessionRepository) DiscardRecoveryDraft(ctx context.Context, ownerID, id string) error {
-	result := r.db.WithContext(ctx).Exec("DELETE FROM curu.session_recovery_drafts WHERE owner_id=? AND id=?", ownerID, id)
+	result := r.db.WithContext(ctx).Exec("DELETE FROM curu.session_recovery_drafts WHERE owner_id=? AND aggregate_kind=? AND id=?", ownerID, r.kind, id)
 	if result.Error != nil {
 		return fmt.Errorf("discard session recovery draft: %w", result.Error)
 	}

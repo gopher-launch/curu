@@ -1,0 +1,4 @@
+{{define "template-recovery-draft-list"}}{{template "layout-start" .}}
+  <h1>Template recovery copies</h1><p class="muted">Each copy preserves a conflicting reusable plan separately.</p>
+  {{if .Drafts}}<ul>{{range .Drafts}}<li><a href="/template-recovery-drafts/{{.ID}}">{{.Title}}</a> <span class="muted">saved {{.Updated}}</span></li>{{end}}</ul>{{else}}<p>No template recovery copies are saved.</p>{{end}}
+{{template "layout-end" .}}{{end}}

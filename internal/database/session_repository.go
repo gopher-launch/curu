@@ -13,21 +13,31 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-type SessionRepository struct{ db *gorm.DB }
+type SessionRepository struct {
+	db   *gorm.DB
+	kind string
+}
 
 func NewSessionRepository(db *gorm.DB) (*SessionRepository, error) {
 	if db == nil {
 		return nil, errors.New("database is required")
 	}
-	return &SessionRepository{db: db}, nil
+	return &SessionRepository{db: db, kind: "session"}, nil
+}
+
+func NewTemplateRepository(db *gorm.DB) (*SessionRepository, error) {
+	if db == nil {
+		return nil, errors.New("database is required")
+	}
+	return &SessionRepository{db: db, kind: "template"}, nil
 }
 
 type sessionRow struct {
-	ID, OwnerID, Title, GroupContext, Intent string
-	SessionDate                              *time.Time
-	AllocationSeconds                        *int
-	Revision                                 int64
-	Blocks                                   []sessionBlockRow `gorm:"foreignKey:SessionID"`
+	ID, OwnerID, Title, GroupContext, Intent, AggregateKind string
+	SessionDate                                             *time.Time
+	AllocationSeconds                                       *int
+	Revision                                                int64
+	Blocks                                                  []sessionBlockRow `gorm:"foreignKey:SessionID"`
 }
 
 func (sessionRow) TableName() string { return "curu.sessions" }
@@ -74,7 +84,7 @@ func (r *SessionRepository) List(ctx context.Context, owner string, archived boo
 		predicate = "archived_at IS NOT NULL"
 	}
 	var rows []sessionRow
-	if err := r.db.WithContext(ctx).Where("owner_id = ? AND "+predicate, owner).Order("session_date NULLS LAST, lower(title), id").Find(&rows).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("owner_id = ? AND aggregate_kind = ? AND "+predicate, owner, r.kind).Order("session_date NULLS LAST, lower(title), id").Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
 	items := make([]session.Summary, len(rows))
@@ -93,7 +103,7 @@ func (r *SessionRepository) Find(ctx context.Context, owner, id string, archived
 		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 		Preload("Blocks.Placements", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 		Preload("Blocks.Placements.Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
-		Where("owner_id = ? AND id = ? AND "+predicate, owner, id).First(&row).Error
+		Where("owner_id = ? AND aggregate_kind = ? AND id = ? AND "+predicate, owner, r.kind, id).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return session.Session{}, session.ErrNotFound
 	}
@@ -123,7 +133,7 @@ func (r *SessionRepository) Create(ctx context.Context, owner string, input sess
 		return session.Session{}, err
 	}
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(`INSERT INTO curu.sessions (id, owner_id, title, session_date, group_context, intent, allocation_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)`, id, owner, input.Title, input.Date, input.GroupContext, input.Intent, input.AllocationSeconds).Error; err != nil {
+		if err := tx.Exec(`INSERT INTO curu.sessions (id, owner_id, aggregate_kind, title, session_date, group_context, intent, allocation_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, owner, r.kind, input.Title, input.Date, input.GroupContext, input.Intent, input.AllocationSeconds).Error; err != nil {
 			return fmt.Errorf("insert session: %w", err)
 		}
 		return createSessionBlocks(tx, id, input.Blocks)
@@ -149,7 +159,7 @@ func (r *SessionRepository) Duplicate(ctx context.Context, owner, sourceID strin
 			Preload("Blocks", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 			Preload("Blocks.Placements", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 			Preload("Blocks.Placements.Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
-			Where("owner_id = ? AND id = ? AND "+predicate, owner, sourceID).First(&source).Error
+			Where("owner_id = ? AND aggregate_kind = ? AND id = ? AND "+predicate, owner, r.kind, sourceID).First(&source).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return session.ErrNotFound
 		}
@@ -160,8 +170,8 @@ func (r *SessionRepository) Duplicate(ctx context.Context, owner, sourceID strin
 			return session.ErrConflict
 		}
 		if err := tx.Exec(`INSERT INTO curu.sessions
-			(id, owner_id, title, session_date, group_context, intent, allocation_seconds)
-			VALUES (?, ?, ?, NULL, ?, ?, ?)`, duplicateID, owner, session.DuplicateTitle(source.Title), source.GroupContext, source.Intent, source.AllocationSeconds).Error; err != nil {
+			(id, owner_id, aggregate_kind, title, session_date, group_context, intent, allocation_seconds)
+			VALUES (?, ?, ?, ?, NULL, ?, ?, ?)`, duplicateID, owner, r.kind, session.DuplicateTitle(source.Title), source.GroupContext, source.Intent, source.AllocationSeconds).Error; err != nil {
 			return fmt.Errorf("insert duplicated session: %w", err)
 		}
 		for _, block := range source.Blocks {
@@ -204,9 +214,86 @@ func (r *SessionRepository) Duplicate(ctx context.Context, owner, sourceID strin
 	}
 	return r.Find(ctx, owner, duplicateID, false)
 }
+
+// CreateTemplateFromSession transactionally applies the reviewed reusable-field
+// policy. It creates fresh aggregate/content identities and never consults the
+// activity library while copying the session-owned snapshots.
+func (r *SessionRepository) CreateTemplateFromSession(ctx context.Context, owner, sourceID string, revision int64, archived bool) (session.Session, error) {
+	if r.kind != "template" {
+		return session.Session{}, errors.New("template repository is required")
+	}
+	templateID, err := newUUID()
+	if err != nil {
+		return session.Session{}, err
+	}
+	predicate := "archived_at IS NULL"
+	if archived {
+		predicate = "archived_at IS NOT NULL"
+	}
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var source sessionRow
+		err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+			Preload("Blocks", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
+			Preload("Blocks.Placements", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
+			Preload("Blocks.Placements.Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
+			Where("owner_id = ? AND aggregate_kind = 'session' AND id = ? AND "+predicate, owner, sourceID).First(&source).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return session.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("read session for template conversion: %w", err)
+		}
+		if source.Revision != revision {
+			return session.ErrConflict
+		}
+		if err := tx.Exec(`INSERT INTO curu.sessions
+			(id, owner_id, aggregate_kind, title, session_date, group_context, intent, allocation_seconds)
+			VALUES (?, ?, 'template', ?, NULL, '', ?, ?)`, templateID, owner, source.Title, source.Intent, source.AllocationSeconds).Error; err != nil {
+			return fmt.Errorf("insert template: %w", err)
+		}
+		for _, block := range source.Blocks {
+			blockID, err := newUUID()
+			if err != nil {
+				return err
+			}
+			if err := tx.Exec(`INSERT INTO curu.session_blocks
+				(id, session_id, position, name, intent, notes, observation_lens, allocation_seconds)
+				VALUES (?, ?, ?, ?, ?, '', ?, ?)`, blockID, templateID, block.Position, block.Name, block.Intent, block.ObservationLens, block.AllocationSeconds).Error; err != nil {
+				return fmt.Errorf("insert template block: %w", err)
+			}
+			for _, placement := range block.Placements {
+				placementID, err := newUUID()
+				if err != nil {
+					return err
+				}
+				if err := tx.Exec(`INSERT INTO curu.session_activity_placements
+					(id, block_id, position, source_activity_id, source_activity_revision, source_identity, title, summary, content_markdown, recommended_duration_seconds, duration_seconds, local_notes, phase, theme, tags)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`, placementID, blockID, placement.Position, placement.SourceActivityID, placement.SourceActivityRevision, placement.SourceIdentity, placement.Title, placement.Summary, placement.ContentMarkdown, placement.RecommendedDurationSeconds, placement.DurationSeconds, placement.Phase, placement.Theme, pq.Array(placement.Tags)).Error; err != nil {
+					return fmt.Errorf("insert template placement: %w", err)
+				}
+				for _, progression := range placement.Progressions {
+					progressionID, err := newUUID()
+					if err != nil {
+						return err
+					}
+					if err := tx.Exec(`INSERT INTO curu.session_placement_progressions
+						(id, placement_id, position, title, content_markdown, recommended_duration_seconds)
+						VALUES (?, ?, ?, ?, ?, ?)`, progressionID, placementID, progression.Position, progression.Title, progression.ContentMarkdown, progression.RecommendedDurationSeconds).Error; err != nil {
+						return fmt.Errorf("insert template progression: %w", err)
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return session.Session{}, err
+	}
+	return r.Find(ctx, owner, templateID, false)
+}
 func (r *SessionRepository) Update(ctx context.Context, owner, id string, revision int64, input session.Input) (session.Session, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return updateSessionAggregate(tx, owner, id, revision, input)
+		return updateSessionAggregate(tx, r.kind, owner, id, revision, input)
 	})
 	if err != nil {
 		return session.Session{}, err
@@ -214,24 +301,24 @@ func (r *SessionRepository) Update(ctx context.Context, owner, id string, revisi
 	return r.Find(ctx, owner, id, false)
 }
 
-func updateSessionAggregate(tx *gorm.DB, owner, id string, revision int64, input session.Input) error {
-	result := tx.Exec(`UPDATE curu.sessions SET title=?, session_date=?, group_context=?, intent=?, allocation_seconds=?, revision=revision+1, updated_at=? WHERE id=? AND owner_id=? AND archived_at IS NULL AND revision=?`, input.Title, input.Date, input.GroupContext, input.Intent, input.AllocationSeconds, time.Now().UTC(), id, owner, revision)
+func updateSessionAggregate(tx *gorm.DB, kind, owner, id string, revision int64, input session.Input) error {
+	result := tx.Exec(`UPDATE curu.sessions SET title=?, session_date=?, group_context=?, intent=?, allocation_seconds=?, revision=revision+1, updated_at=? WHERE id=? AND owner_id=? AND aggregate_kind=? AND archived_at IS NULL AND revision=?`, input.Title, input.Date, input.GroupContext, input.Intent, input.AllocationSeconds, time.Now().UTC(), id, owner, kind, revision)
 	if result.Error != nil {
 		return fmt.Errorf("update session: %w", result.Error)
 	}
 	if result.RowsAffected == 0 {
-		return resolveSessionUpdate(tx, owner, id)
+		return resolveSessionUpdate(tx, kind, owner, id)
 	}
 	return reconcileSessionBlocks(tx, id, input.Blocks)
 }
 
-func resolveSessionUpdate(db *gorm.DB, owner, id string) error {
+func resolveSessionUpdate(db *gorm.DB, kind, owner, id string) error {
 	var state struct {
 		Archived bool
 	}
 	err := db.Table("curu.sessions").
 		Select("archived_at IS NOT NULL AS archived").
-		Where("owner_id = ? AND id = ?", owner, id).
+		Where("owner_id = ? AND aggregate_kind = ? AND id = ?", owner, kind, id).
 		Take(&state).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return session.ErrNotFound
@@ -252,24 +339,24 @@ func (r *SessionRepository) Archive(ctx context.Context, owner, id string, revis
 		predicate = "archived_at IS NOT NULL"
 		value = nil
 	}
-	result := r.db.WithContext(ctx).Exec(`UPDATE curu.sessions SET archived_at=?, revision=revision+1, updated_at=? WHERE id=? AND owner_id=? AND `+predicate+` AND revision=?`, value, time.Now().UTC(), id, owner, revision)
+	result := r.db.WithContext(ctx).Exec(`UPDATE curu.sessions SET archived_at=?, revision=revision+1, updated_at=? WHERE id=? AND owner_id=? AND aggregate_kind=? AND `+predicate+` AND revision=?`, value, time.Now().UTC(), id, owner, r.kind, revision)
 	if result.Error != nil {
 		return session.Session{}, fmt.Errorf("change session archive state: %w", result.Error)
 	}
 	if result.RowsAffected == 0 {
-		if err := resolveSessionChange(r.db.WithContext(ctx), owner, id, !archived); err != nil {
+		if err := resolveSessionChange(r.db.WithContext(ctx), r.kind, owner, id, !archived); err != nil {
 			return session.Session{}, err
 		}
 	}
 	return r.Find(ctx, owner, id, archived)
 }
-func resolveSessionChange(db *gorm.DB, owner, id string, archived bool) error {
+func resolveSessionChange(db *gorm.DB, kind, owner, id string, archived bool) error {
 	predicate := "archived_at IS NULL"
 	if archived {
 		predicate = "archived_at IS NOT NULL"
 	}
 	var count int64
-	if err := db.Table("curu.sessions").Where("owner_id=? AND id=? AND "+predicate, owner, id).Count(&count).Error; err != nil {
+	if err := db.Table("curu.sessions").Where("owner_id=? AND aggregate_kind=? AND id=? AND "+predicate, owner, kind, id).Count(&count).Error; err != nil {
 		return err
 	}
 	if count == 0 {
@@ -344,12 +431,12 @@ func reconcileSessionBlocks(tx *gorm.DB, sessionID string, blocks []session.Bloc
 
 func (r *SessionRepository) AddPlacement(ctx context.Context, owner, sessionID, blockID string, revision int64, activityID string) (session.Session, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		result := tx.Exec(`UPDATE curu.sessions SET revision=revision+1, updated_at=? WHERE id=? AND owner_id=? AND archived_at IS NULL AND revision=?`, time.Now().UTC(), sessionID, owner, revision)
+		result := tx.Exec(`UPDATE curu.sessions SET revision=revision+1, updated_at=? WHERE id=? AND owner_id=? AND aggregate_kind=? AND archived_at IS NULL AND revision=?`, time.Now().UTC(), sessionID, owner, r.kind, revision)
 		if result.Error != nil {
 			return fmt.Errorf("advance session for placement: %w", result.Error)
 		}
 		if result.RowsAffected == 0 {
-			return resolveSessionUpdate(tx, owner, sessionID)
+			return resolveSessionUpdate(tx, r.kind, owner, sessionID)
 		}
 		return insertPlacementSnapshot(tx, owner, sessionID, blockID, activityID)
 	})
@@ -361,7 +448,7 @@ func (r *SessionRepository) AddPlacement(ctx context.Context, owner, sessionID, 
 
 func (r *SessionRepository) ApplyPlacementAction(ctx context.Context, owner, sessionID string, revision int64, input session.Input, action session.PlacementAction) (session.Session, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := updateSessionAggregate(tx, owner, sessionID, revision, input); err != nil {
+		if err := updateSessionAggregate(tx, r.kind, owner, sessionID, revision, input); err != nil {
 			return err
 		}
 		switch action.Kind {

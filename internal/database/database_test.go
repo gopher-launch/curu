@@ -581,6 +581,49 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if sourceAfterDuplicateArchive, err := sessions.Find(ctx, ownerID, duplicateSource.ID, false); err != nil || sourceAfterDuplicateArchive.Title != duplicateSource.Title {
 		t.Fatalf("source after duplicate archive = %+v, error = %v", sourceAfterDuplicateArchive, err)
 	}
+	templates, err := NewTemplateRepository(runtime)
+	if err != nil {
+		t.Fatalf("create template repository: %v", err)
+	}
+	reusable, err := templates.CreateTemplateFromSession(ctx, ownerID, duplicateSource.ID, duplicateSource.Revision, false)
+	if err != nil {
+		t.Fatalf("CreateTemplateFromSession() error = %v", err)
+	}
+	if reusable.ID == duplicateSource.ID || reusable.Date != nil || reusable.GroupContext != "" || reusable.Revision != 1 || reusable.Archived || reusable.Title != duplicateSource.Title || reusable.Intent != duplicateSource.Intent || len(reusable.Blocks) != len(duplicateSource.Blocks) {
+		t.Fatalf("template aggregate = %+v, source = %+v", reusable, duplicateSource)
+	}
+	templatePlacement, templateBlock := reusable.Blocks[0].Placements[0], reusable.Blocks[0]
+	if templateBlock.ID == duplicateSource.Blocks[0].ID || templateBlock.Notes != "" || templateBlock.Intent != duplicateSource.Blocks[0].Intent || templateBlock.ObservationLens != duplicateSource.Blocks[0].ObservationLens || templatePlacement.ID == sourcePlacement.ID || templatePlacement.LocalNotes != "" || templatePlacement.DurationSeconds == nil || *templatePlacement.DurationSeconds != 75 || templatePlacement.ContentMarkdown != sourcePlacement.ContentMarkdown || templatePlacement.Progressions[0].ID == sourcePlacement.Progressions[0].ID {
+		t.Fatalf("template deep copy = %+v, source block = %+v", templateBlock, duplicateSource.Blocks[0])
+	}
+	if sessionItems, err := sessions.List(ctx, ownerID, false); err != nil || slices.ContainsFunc(sessionItems, func(item session.Summary) bool { return item.ID == reusable.ID }) {
+		t.Fatalf("template leaked into sessions: items=%+v error=%v", sessionItems, err)
+	}
+	updatedTemplate, err := templates.Update(ctx, ownerID, reusable.ID, reusable.Revision, session.Input{Title: "Reusable edited", Intent: reusable.Intent, Blocks: []session.BlockInput{{ID: templateBlock.ID, Name: "Reusable block", Intent: templateBlock.Intent, ObservationLens: templateBlock.ObservationLens, Placements: []session.PlacementInput{{ID: templatePlacement.ID, DurationSeconds: intPointer(90)}}}, {ID: reusable.Blocks[1].ID, Name: reusable.Blocks[1].Name}}})
+	if err != nil || updatedTemplate.Title != "Reusable edited" || *updatedTemplate.Blocks[0].Placements[0].DurationSeconds != 90 {
+		t.Fatalf("update template = %+v, error = %v", updatedTemplate, err)
+	}
+	if sourceAfterTemplateEdit, err := sessions.Find(ctx, ownerID, duplicateSource.ID, false); err != nil || sourceAfterTemplateEdit.Title != duplicateSource.Title || *sourceAfterTemplateEdit.Blocks[0].Placements[0].DurationSeconds != 75 {
+		t.Fatalf("source changed with template = %+v, error = %v", sourceAfterTemplateEdit, err)
+	}
+	if _, err := templates.Update(ctx, ownerID, reusable.ID, reusable.Revision, session.Input{Title: "Stale template"}); !errors.Is(err, session.ErrConflict) {
+		t.Fatalf("stale template update error = %v", err)
+	}
+	templateDraft, err := templates.SaveRecoveryDraft(ctx, ownerID, updatedTemplate.ID, updatedTemplate.Revision-1, updatedTemplate, session.PlacementAction{}, false)
+	if err != nil || templateDraft.Plan.Title != "Reusable edited" {
+		t.Fatalf("template recovery draft = %+v, error = %v", templateDraft, err)
+	}
+	if sessionDrafts, err := sessions.ListRecoveryDrafts(ctx, ownerID); err != nil || slices.ContainsFunc(sessionDrafts, func(item session.RecoveryDraftSummary) bool { return item.ID == templateDraft.ID }) {
+		t.Fatalf("template recovery leaked into sessions: drafts=%+v error=%v", sessionDrafts, err)
+	}
+	archivedTemplate, err := templates.Archive(ctx, ownerID, updatedTemplate.ID, updatedTemplate.Revision, true)
+	if err != nil || !archivedTemplate.Archived {
+		t.Fatalf("archive template = %+v, error = %v", archivedTemplate, err)
+	}
+	restoredTemplate, err := templates.Archive(ctx, ownerID, archivedTemplate.ID, archivedTemplate.Revision, false)
+	if err != nil || restoredTemplate.Archived {
+		t.Fatalf("restore template = %+v, error = %v", restoredTemplate, err)
+	}
 	if err := admin.Exec("DELETE FROM curu.sessions WHERE id = ?", duplicate.ID).Error; err != nil {
 		t.Fatalf("remove current-source duplicate fixture: %v", err)
 	}

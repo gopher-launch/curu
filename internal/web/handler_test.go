@@ -300,6 +300,72 @@ func TestSessionDuplicateActionsIncludeArchivedSourceAndRedirectToUndatedEditor(
 	}
 }
 
+func TestTemplateConversionEditorArchiveAndConflictRecovery(t *testing.T) {
+	t.Parallel()
+	const sourceID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	const templateID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	planner := &fakeSessionPlanner{item: session.Session{ID: sourceID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Tuesday plan", Revision: 4}}
+	handler := newTestHandlerWithTemplates(t, planner)
+	denied := httptest.NewRequest(http.MethodGet, "/templates", nil)
+	denied.Header.Set("Authorization", "Bearer stranger")
+	deniedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(deniedResponse, denied)
+	if deniedResponse.Code != http.StatusForbidden {
+		t.Fatalf("unauthorized template list status = %d", deniedResponse.Code)
+	}
+
+	detail := httptest.NewRequest(http.MethodGet, "/sessions/"+sourceID, nil)
+	detail.Header.Set("Authorization", "Bearer owner")
+	detailResponse := httptest.NewRecorder()
+	handler.ServeHTTP(detailResponse, detail)
+	if detailResponse.Code != http.StatusOK || !strings.Contains(detailResponse.Body.String(), `action="/sessions/`+sourceID+`/template"`) {
+		t.Fatalf("template action missing: %d %q", detailResponse.Code, detailResponse.Body.String())
+	}
+
+	cookie := csrfCookie(t, handler)
+	planner.item.ID = templateID
+	convert := newOwnerMutation(t, cookie, "/sessions/"+sourceID+"/template", "revision=4&csrf_token="+cookie.Value)
+	converted := httptest.NewRecorder()
+	handler.ServeHTTP(converted, convert)
+	if converted.Code != http.StatusSeeOther || converted.Header().Get("Location") != "/templates/"+templateID+"/edit?created=1" || planner.operation != "save-template" || planner.id != sourceID || planner.archived {
+		t.Fatalf("conversion = %d %q planner=%+v", converted.Code, converted.Header().Get("Location"), planner)
+	}
+
+	blockID := "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+	planner.item = session.Session{ID: templateID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Reusable plan", Intent: "Support", Revision: 1, Blocks: []session.Block{{ID: blockID, Name: "Main", Intent: "Scan", ObservationLens: "Second option"}}}
+	edit := httptest.NewRequest(http.MethodGet, "/templates/"+templateID+"/edit?created=1", nil)
+	edit.Header.Set("Authorization", "Bearer owner")
+	edited := httptest.NewRecorder()
+	handler.ServeHTTP(edited, edit)
+	body := edited.Body.String()
+	for _, wanted := range []string{"Edit template", "independent reusable copy", "Reusable plan", "Observation lens", `action="/templates/` + templateID + `"`} {
+		if edited.Code != http.StatusOK || !strings.Contains(body, wanted) {
+			t.Fatalf("template editor omitted %q: %d %q", wanted, edited.Code, body)
+		}
+	}
+	if strings.Contains(body, `id="session-date"`) || strings.Contains(body, `id="group-context"`) {
+		t.Fatalf("template editor exposed occurrence fields: %q", body)
+	}
+
+	values := "title=Reusable+edited&intent=Support&allocation_seconds=&block_id=" + blockID + "&block_name=Main&block_intent=Scan&block_observation_lens=Second+option&block_allocation_seconds=&revision=1&csrf_token=" + cookie.Value
+	planner.err = session.ErrConflict
+	stale := newOwnerMutation(t, cookie, "/templates/"+templateID, values)
+	staleResponse := httptest.NewRecorder()
+	handler.ServeHTTP(staleResponse, stale)
+	if staleResponse.Code != http.StatusConflict || !strings.Contains(staleResponse.Body.String(), "newer revision exists") || !strings.Contains(staleResponse.Body.String(), "Reusable edited") {
+		t.Fatalf("template conflict = %d %q", staleResponse.Code, staleResponse.Body.String())
+	}
+
+	planner.err = nil
+	planner.item.Revision = 2
+	archive := newOwnerMutation(t, cookie, "/templates/"+templateID+"/archive", "revision=2&csrf_token="+cookie.Value)
+	archived := httptest.NewRecorder()
+	handler.ServeHTTP(archived, archive)
+	if archived.Code != http.StatusSeeOther || archived.Header().Get("Location") != "/templates/"+templateID+"/archived" || planner.operation != "archive" {
+		t.Fatalf("template archive = %d %q planner=%+v", archived.Code, archived.Header().Get("Location"), planner)
+	}
+}
+
 func TestSessionDetailWithoutBlocksOmitsDeadOutlineAction(t *testing.T) {
 	t.Parallel()
 	const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
@@ -1553,6 +1619,10 @@ func (p *fakeSessionPlanner) Duplicate(_ context.Context, principal authorizatio
 	}
 	return p.item, nil
 }
+func (p *fakeSessionPlanner) SaveSession(_ context.Context, principal authorization.Principal, id string, revision int64, archived bool) (session.Session, error) {
+	p.operation, p.principal, p.id, p.revision, p.archived = "save-template", principal, id, revision, archived
+	return p.item, p.err
+}
 func (p *fakeSessionPlanner) Update(_ context.Context, principal authorization.Principal, id string, revision int64, input session.Input) (session.Session, error) {
 	p.operation, p.principal, p.id, p.revision, p.input = "update", principal, id, revision, input
 	if p.updateErr != nil {
@@ -1600,6 +1670,19 @@ func newTestHandlerWithSessions(t *testing.T, planner sessionPlanner) http.Handl
 		t.Fatal(err)
 	}
 	handler, err := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), func() bool { return true }, fakeAuthenticator{}, policy, &fakeActivityLibrary{}, planner, BrowserConfig{PublicOrigin: "https://curu.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return handler
+}
+
+func newTestHandlerWithTemplates(t *testing.T, planner *fakeSessionPlanner) http.Handler {
+	t.Helper()
+	policy, err := authorization.NewPolicy(authorization.ExternalIdentity{Issuer: "https://issuer.example/tenant", Subject: "coach-123"}, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), func() bool { return true }, fakeAuthenticator{}, policy, &fakeActivityLibrary{}, planner, BrowserConfig{PublicOrigin: "https://curu.example"}, planner)
 	if err != nil {
 		t.Fatal(err)
 	}

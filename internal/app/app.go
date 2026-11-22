@@ -15,6 +15,7 @@ import (
 	"github.com/gopher-launch/curu/internal/config"
 	"github.com/gopher-launch/curu/internal/database"
 	"github.com/gopher-launch/curu/internal/session"
+	"github.com/gopher-launch/curu/internal/sessiontemplate"
 	"github.com/gopher-launch/curu/internal/web"
 	"gorm.io/gorm"
 )
@@ -64,11 +65,19 @@ func New(cfg config.Config, logger *slog.Logger, db *gorm.DB) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create session planner: %w", err)
 	}
+	templateRepository, err := database.NewTemplateRepository(db)
+	if err != nil {
+		return nil, fmt.Errorf("create template repository: %w", err)
+	}
+	templateCatalog, err := sessiontemplate.NewCatalog(templateRepository, policy)
+	if err != nil {
+		return nil, fmt.Errorf("create template catalog: %w", err)
+	}
 	application := &App{config: cfg, logger: logger, auth: authenticator}
 	handler, err := web.NewHandler(logger, func() bool { return application.ready.Load() && application.auth.Ready() }, authenticator, policy, library, planner, web.BrowserConfig{
 		PublicOrigin: cfg.Browser.PublicOrigin, TrustedProxyCIDRs: cfg.Browser.TrustedProxyCIDRs,
 		LoginURL: cfg.Browser.LoginURL, LogoutURL: cfg.Browser.LogoutURL,
-	})
+	}, templateCatalog)
 	if err != nil {
 		return nil, fmt.Errorf("create HTTP handler: %w", err)
 	}

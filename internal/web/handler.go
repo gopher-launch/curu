@@ -26,14 +26,15 @@ import (
 var templateFiles embed.FS
 
 type handler struct {
-	logger    *slog.Logger
-	ready     func() bool
-	auth      requestAuthenticator
-	policy    authorization.Policy
-	library   activityLibrary
-	sessions  sessionPlanner
-	browser   BrowserConfig
-	templates *template.Template
+	logger           *slog.Logger
+	ready            func() bool
+	auth             requestAuthenticator
+	policy           authorization.Policy
+	library          activityLibrary
+	sessions         sessionPlanner
+	sessionTemplates templatePlanner
+	browser          BrowserConfig
+	templates        *template.Template
 }
 
 type requestAuthenticator interface {
@@ -69,6 +70,19 @@ type sessionPlanner interface {
 	DiscardRecoveryDraft(context.Context, authorization.Principal, string) error
 }
 
+type templatePlanner interface {
+	List(context.Context, authorization.Principal, bool) ([]session.Summary, error)
+	Detail(context.Context, authorization.Principal, string, bool) (session.Session, error)
+	SaveSession(context.Context, authorization.Principal, string, int64, bool) (session.Session, error)
+	Update(context.Context, authorization.Principal, string, int64, session.Input) (session.Session, error)
+	Archive(context.Context, authorization.Principal, string, int64, bool) (session.Session, error)
+	ApplyPlacementAction(context.Context, authorization.Principal, string, int64, session.Input, session.PlacementAction) (session.Session, error)
+	SaveRecoveryDraft(context.Context, authorization.Principal, string, int64, session.Session, session.Input, session.PlacementAction, bool) (session.RecoveryDraft, error)
+	ListRecoveryDrafts(context.Context, authorization.Principal) ([]session.RecoveryDraftSummary, error)
+	RecoveryDraft(context.Context, authorization.Principal, string) (session.RecoveryDraft, error)
+	DiscardRecoveryDraft(context.Context, authorization.Principal, string) error
+}
+
 type principalContextKey struct{}
 type requestLogContextKey struct{}
 
@@ -84,7 +98,7 @@ func PrincipalFromContext(ctx context.Context) (authorization.Principal, bool) {
 	return principal, ok
 }
 
-func NewHandler(logger *slog.Logger, ready func() bool, authenticator requestAuthenticator, policy authorization.Policy, library activityLibrary, sessions sessionPlanner, browser BrowserConfig) (http.Handler, error) {
+func NewHandler(logger *slog.Logger, ready func() bool, authenticator requestAuthenticator, policy authorization.Policy, library activityLibrary, sessions sessionPlanner, browser BrowserConfig, templateCatalog ...templatePlanner) (http.Handler, error) {
 	templates, err := template.ParseFS(templateFiles, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
@@ -102,7 +116,11 @@ func NewHandler(logger *slog.Logger, ready func() bool, authenticator requestAut
 	if sessions == nil {
 		return nil, fmt.Errorf("session planner is required")
 	}
-	h := &handler{logger: logger, ready: ready, auth: authenticator, policy: policy, library: library, sessions: sessions, browser: browser, templates: templates}
+	var catalog templatePlanner
+	if len(templateCatalog) > 0 {
+		catalog = templateCatalog[0]
+	}
+	h := &handler{logger: logger, ready: ready, auth: authenticator, policy: policy, library: library, sessions: sessions, sessionTemplates: catalog, browser: browser, templates: templates}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health/live", h.live)
 	mux.HandleFunc("GET /health/ready", h.readiness)
@@ -138,6 +156,23 @@ func NewHandler(logger *slog.Logger, ready func() bool, authenticator requestAut
 	mux.HandleFunc("POST /sessions/{id}/restore", h.restoreSession)
 	mux.HandleFunc("GET /sessions/{id}/archived", h.archivedSessionDetail)
 	mux.HandleFunc("GET /sessions/{id}", h.sessionDetail)
+	if h.sessionTemplates != nil {
+		mux.HandleFunc("GET /templates", h.listTemplates)
+		mux.HandleFunc("GET /templates/archived", h.listArchivedTemplates)
+		mux.HandleFunc("POST /sessions/{id}/template", h.saveCurrentSessionAsTemplate)
+		mux.HandleFunc("POST /sessions/{id}/archived/template", h.saveArchivedSessionAsTemplate)
+		mux.HandleFunc("GET /templates/{id}/edit", h.editTemplate)
+		mux.HandleFunc("POST /templates/{id}", h.updateTemplate)
+		mux.HandleFunc("POST /templates/{id}/placements", h.changeTemplatePlacements)
+		mux.HandleFunc("POST /templates/{id}/recovery-draft", h.saveTemplateRecoveryDraft)
+		mux.HandleFunc("GET /template-recovery-drafts", h.listTemplateRecoveryDrafts)
+		mux.HandleFunc("GET /template-recovery-drafts/{id}", h.templateRecoveryDraft)
+		mux.HandleFunc("POST /template-recovery-drafts/{id}/discard", h.discardTemplateRecoveryDraft)
+		mux.HandleFunc("POST /templates/{id}/archive", h.archiveTemplate)
+		mux.HandleFunc("POST /templates/{id}/restore", h.restoreTemplate)
+		mux.HandleFunc("GET /templates/{id}/archived", h.archivedTemplateDetail)
+		mux.HandleFunc("GET /templates/{id}", h.templateDetail)
+	}
 	mux.HandleFunc("GET /", h.notFound)
 	return h.logRequests(h.authorizePrivateRequests(h.protectBrowserRequests(mux))), nil
 }
