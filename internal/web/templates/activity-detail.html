@@ -1,5 +1,5 @@
 {{define "activity-detail"}}{{template "layout-start" .}}
-  <p><a href="{{if .Archived}}/activities/archived{{else}}/activities{{end}}">← {{if .Archived}}Archived{{else}}All{{end}} activities</a></p>
+  <p><a href="{{.BackURL}}">← {{if .Archived}}Archived{{else}}All{{end}} activities</a></p>
   <article data-activity-id="{{.ID}}">
     <h1>{{.Title}}</h1>
     {{if .Archived}}

@@ -221,7 +221,14 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewActivityRepository() error = %v", err)
 	}
-	searchResults, err := repository.ListCurrent(ctx, seedOwnerID, "Release hands")
+	unclassified, err := repository.ListCurrent(ctx, seedOwnerID, activity.Query{})
+	if err != nil || len(unclassified) != seed.ExpectedActivities {
+		t.Fatalf("ListCurrent() unclassified default = %d items, error = %v", len(unclassified), err)
+	}
+	if classified, err := repository.ListCurrent(ctx, seedOwnerID, activity.Query{Phase: "Warmup"}); err != nil || len(classified) != 0 {
+		t.Fatalf("ListCurrent() phase filter over unclassified seed = %+v, error = %v", classified, err)
+	}
+	searchResults, err := repository.ListCurrent(ctx, seedOwnerID, activity.Query{Search: "Release hands"})
 	if err != nil {
 		t.Fatalf("ListCurrent() progression search error = %v", err)
 	}
@@ -234,12 +241,12 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 		}
 	}
 	for _, search := range []string{"Evasion Gauntlet", "acceleration"} {
-		results, err := repository.ListCurrent(ctx, seedOwnerID, search)
+		results, err := repository.ListCurrent(ctx, seedOwnerID, activity.Query{Search: search})
 		if err != nil || len(results) == 0 {
 			t.Fatalf("ListCurrent(%q) results = %+v, error = %v", search, results, err)
 		}
 	}
-	literalResults, err := repository.ListCurrent(ctx, seedOwnerID, "%_not-present")
+	literalResults, err := repository.ListCurrent(ctx, seedOwnerID, activity.Query{Search: "%_not-present"})
 	if err != nil || len(literalResults) != 0 {
 		t.Fatalf("ListCurrent() literal metacharacter results = %+v, error = %v", literalResults, err)
 	}
@@ -250,12 +257,21 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if seededDetail.Title != library.Activities[0].Title || len(seededDetail.Progressions) != len(library.Activities[0].Progressions) {
 		t.Fatalf("FindCurrent() detail = %+v", seededDetail)
 	}
-	created, err := repository.Create(ctx, ownerID, activity.Input{Title: "User activity", Phase: "Warmup", Theme: "Passing", Tags: []string{"ball", "handling"}, Progressions: []activity.ProgressionInput{{Title: "Harder", ContentMarkdown: "Add pressure."}}})
+	created, err := repository.Create(ctx, ownerID, activity.Input{Title: "User activity", DurationSeconds: intPointer(300), Phase: "Warmup", Theme: "Passing", Tags: []string{"ball", "handling"}, Progressions: []activity.ProgressionInput{{Title: "Harder", ContentMarkdown: "Add pressure."}}})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
 	if created.Revision != 1 || created.Phase != "Warmup" || len(created.Tags) != 2 || len(created.Progressions) != 1 {
 		t.Fatalf("Create() result = %+v", created)
+	}
+	minimum, maximum := 240, 360
+	filtered, err := repository.ListCurrent(ctx, ownerID, activity.Query{Search: "user", Phase: "warmup", Theme: "PASSING", Tag: "BALL", MinDurationSeconds: &minimum, MaxDurationSeconds: &maximum})
+	if err != nil || len(filtered) != 1 || filtered[0].ID != created.ID || filtered[0].Phase != "Warmup" || len(filtered[0].Tags) != 2 {
+		t.Fatalf("ListCurrent() combined discovery = %+v, error = %v", filtered, err)
+	}
+	tooShort := 299
+	if filtered, err := repository.ListCurrent(ctx, ownerID, activity.Query{MaxDurationSeconds: &tooShort}); err != nil || len(filtered) != 0 {
+		t.Fatalf("ListCurrent() duration exclusion = %+v, error = %v", filtered, err)
 	}
 	updated, err := repository.Update(ctx, ownerID, created.ID, created.Revision, activity.Input{Title: "Renamed activity", Phase: "Main", Tags: []string{"contact"}})
 	if err != nil {
@@ -303,10 +319,10 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if err != nil || !archived.Archived || archived.Revision != 3 || archived.Title != current.Title || len(archived.Progressions) != len(current.Progressions) {
 		t.Fatalf("Archive() result = %+v, error = %v", archived, err)
 	}
-	if results, err := repository.ListCurrent(ctx, ownerID, "Renamed activity"); err != nil || len(results) != 0 {
+	if results, err := repository.ListCurrent(ctx, ownerID, activity.Query{Search: "Renamed activity"}); err != nil || len(results) != 0 {
 		t.Fatalf("ListCurrent() after archive = %+v, error = %v", results, err)
 	}
-	if results, err := repository.ListArchived(ctx, ownerID, "Renamed activity"); err != nil || len(results) != 1 || results[0].ID != created.ID {
+	if results, err := repository.ListArchived(ctx, ownerID, activity.Query{Search: "Renamed activity"}); err != nil || len(results) != 1 || results[0].ID != created.ID {
 		t.Fatalf("ListArchived() after archive = %+v, error = %v", results, err)
 	}
 	if _, err := repository.Restore(ctx, ownerID, created.ID, current.Revision); !errors.Is(err, activity.ErrConflict) {
@@ -316,17 +332,17 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if err != nil || restored.Archived || restored.Revision != 4 || restored.ID != created.ID || restored.Title != current.Title {
 		t.Fatalf("Restore() result = %+v, error = %v", restored, err)
 	}
-	if results, err := repository.ListArchived(ctx, "55555555-5555-4555-8555-555555555555", "Renamed activity"); err != nil || len(results) != 0 {
+	if results, err := repository.ListArchived(ctx, "55555555-5555-4555-8555-555555555555", activity.Query{Search: "Renamed activity"}); err != nil || len(results) != 0 {
 		t.Fatalf("ListArchived() crossed owner boundary = %+v, error = %v", results, err)
 	}
-	otherOwner, err := repository.ListCurrent(ctx, ownerID, "Release hands")
+	otherOwner, err := repository.ListCurrent(ctx, ownerID, activity.Query{Search: "Release hands"})
 	if err != nil || len(otherOwner) != 0 {
 		t.Fatalf("ListCurrent() other-owner results = %+v, error = %v", otherOwner, err)
 	}
 	if err := admin.Exec("UPDATE curu.activities SET archived_at = current_timestamp WHERE id = ?", fixtureID).Error; err != nil {
 		t.Fatalf("archive repository fixture: %v", err)
 	}
-	archivedResults, err := repository.ListCurrent(ctx, ownerID, "Retained activity")
+	archivedResults, err := repository.ListCurrent(ctx, ownerID, activity.Query{Search: "Retained activity"})
 	if err != nil || len(archivedResults) != 0 {
 		t.Fatalf("ListCurrent() archived results = %+v, error = %v", archivedResults, err)
 	}

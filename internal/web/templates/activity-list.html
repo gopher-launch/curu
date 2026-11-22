@@ -8,21 +8,34 @@
   <form action="{{if .Archived}}/activities/archived{{else}}/activities{{end}}" method="get" role="search">
     <label for="activity-search">Search {{if .Archived}}archived {{end}}activities</label>
     <input id="activity-search" name="q" type="search" maxlength="200" value="{{.Search}}" placeholder="Title, instructions, or progression">
-    <button type="submit">Search</button>
+    <fieldset>
+      <legend>Optional exact classification filters</legend>
+      <label for="activity-phase">Phase</label><input id="activity-phase" name="phase" maxlength="100" value="{{.Phase}}" placeholder="e.g. Warmup">
+      <label for="activity-theme">Theme</label><input id="activity-theme" name="theme" maxlength="100" value="{{.Theme}}" placeholder="e.g. Passing">
+      <label for="activity-tag">Tag</label><input id="activity-tag" name="tag" maxlength="50" value="{{.Tag}}" placeholder="e.g. ball">
+    </fieldset>
+    <fieldset>
+      <legend>Optional recommended duration range</legend>
+      <label for="activity-min-duration">Minimum seconds</label><input id="activity-min-duration" name="min_duration" type="number" min="0" max="86400" step="1" inputmode="numeric" value="{{.MinDuration}}">
+      <label for="activity-max-duration">Maximum seconds</label><input id="activity-max-duration" name="max_duration" type="number" min="0" max="86400" step="1" inputmode="numeric" value="{{.MaxDuration}}">
+    </fieldset>
+    <p class="muted">Search and active filters combine. Classification and tags match complete values without case sensitivity; duration bounds are inclusive.</p>
+    <button type="submit">Apply discovery</button>
   </form>
-  {{if .Search}}<p>Results for <strong>{{.Search}}</strong>. <a href="{{if .Archived}}/activities/archived{{else}}/activities{{end}}">Clear search</a></p>{{end}}
+  {{if .FiltersActive}}<p>Showing activities matching all active discovery criteria. <a href="{{if .Archived}}/activities/archived{{else}}/activities{{end}}">Clear discovery</a></p>{{end}}
   {{if .Activities}}
     <ul class="activity-list">
       {{range .Activities}}
         <li>
-          <h2><a href="/activities/{{.ID}}{{if $.Archived}}/archived{{end}}">{{.Title}}</a></h2>
+          <h2><a href="{{.Href}}">{{.Title}}</a></h2>
           {{if .Summary}}<p>{{.Summary}}</p>{{end}}
           {{if .Duration}}<p class="muted">Recommended duration: {{.Duration}}</p>{{end}}
+          {{if .Phase}}<p class="muted">Phase: {{.Phase}}</p>{{end}}{{if .Theme}}<p class="muted">Theme: {{.Theme}}</p>{{end}}{{if .Tags}}<p class="muted">Tags: {{.Tags}}</p>{{end}}
         </li>
       {{end}}
     </ul>
-  {{else if .Search}}
-    <p>No {{if .Archived}}archived{{else}}current{{end}} activities match this search. Try a different word or <a href="{{if .Archived}}/activities/archived{{else}}/activities{{end}}">show the whole {{if .Archived}}archive{{else}}library{{end}}</a>.</p>
+  {{else if .FiltersActive}}
+    <p>No {{if .Archived}}archived{{else}}current{{end}} activities match all active discovery criteria. Broaden a search or filter, or <a href="{{if .Archived}}/activities/archived{{else}}/activities{{end}}">show the whole {{if .Archived}}archive{{else}}library{{end}}</a>.</p>
   {{else}}
     {{if .Archived}}<p>There are no archived activities.</p>{{else}}<p>The current activity library is empty. <a href="/activities/new">Create the first activity</a>.</p>{{end}}
   {{end}}

@@ -52,15 +52,15 @@ type progressionRow struct {
 
 func (progressionRow) TableName() string { return "curu.activity_progressions" }
 
-func (r *ActivityRepository) ListCurrent(ctx context.Context, ownerID, search string) ([]activity.Summary, error) {
-	return r.list(ctx, ownerID, search, false)
+func (r *ActivityRepository) ListCurrent(ctx context.Context, ownerID string, query activity.Query) ([]activity.Summary, error) {
+	return r.list(ctx, ownerID, query, false)
 }
 
-func (r *ActivityRepository) ListArchived(ctx context.Context, ownerID, search string) ([]activity.Summary, error) {
-	return r.list(ctx, ownerID, search, true)
+func (r *ActivityRepository) ListArchived(ctx context.Context, ownerID string, query activity.Query) ([]activity.Summary, error) {
+	return r.list(ctx, ownerID, query, true)
 }
 
-func (r *ActivityRepository) list(ctx context.Context, ownerID, search string, archived bool) ([]activity.Summary, error) {
+func (r *ActivityRepository) list(ctx context.Context, ownerID string, filter activity.Query, archived bool) ([]activity.Summary, error) {
 	archivePredicate := "activities.archived_at IS NULL"
 	operation := "list current activities"
 	if archived {
@@ -68,10 +68,10 @@ func (r *ActivityRepository) list(ctx context.Context, ownerID, search string, a
 		operation = "list archived activities"
 	}
 	query := r.db.WithContext(ctx).Table("curu.activities AS activities").
-		Select("activities.id, activities.owner_id, activities.title, activities.summary, activities.duration_seconds").
+		Select("activities.id, activities.owner_id, activities.title, activities.summary, activities.duration_seconds, activities.phase, activities.theme, activities.tags").
 		Where("activities.owner_id = ? AND "+archivePredicate, ownerID)
-	if search != "" {
-		pattern := "%" + escapeLike(search) + "%"
+	if filter.Search != "" {
+		pattern := "%" + escapeLike(filter.Search) + "%"
 		query = query.Where(`(
 			activities.title ILIKE ? ESCAPE '\' OR
 			activities.summary ILIKE ? ESCAPE '\' OR
@@ -83,6 +83,21 @@ func (r *ActivityRepository) list(ctx context.Context, ownerID, search string, a
 			)
 		)`, pattern, pattern, pattern, pattern, pattern)
 	}
+	if filter.Phase != "" {
+		query = query.Where("lower(activities.phase) = lower(?)", filter.Phase)
+	}
+	if filter.Theme != "" {
+		query = query.Where("lower(activities.theme) = lower(?)", filter.Theme)
+	}
+	if filter.Tag != "" {
+		query = query.Where("EXISTS (SELECT 1 FROM unnest(activities.tags) AS tags(value) WHERE lower(tags.value) = lower(?))", filter.Tag)
+	}
+	if filter.MinDurationSeconds != nil {
+		query = query.Where("activities.duration_seconds >= ?", *filter.MinDurationSeconds)
+	}
+	if filter.MaxDurationSeconds != nil {
+		query = query.Where("activities.duration_seconds <= ?", *filter.MaxDurationSeconds)
+	}
 	var rows []activityRow
 	if err := query.Order("lower(activities.title), activities.title, activities.id").Scan(&rows).Error; err != nil {
 		return nil, fmt.Errorf("%s: %w", operation, err)
@@ -92,6 +107,7 @@ func (r *ActivityRepository) list(ctx context.Context, ownerID, search string, a
 		items[index] = activity.Summary{
 			ID: row.ID, OwnerID: row.OwnerID, Title: row.Title,
 			Summary: row.Summary, DurationSeconds: row.DurationSeconds,
+			Phase: row.Phase, Theme: row.Theme, Tags: []string(row.Tags),
 		}
 	}
 	return items, nil

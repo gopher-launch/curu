@@ -38,6 +38,16 @@ type Summary struct {
 	Title           string
 	Summary         string
 	DurationSeconds *int
+	Phase           string
+	Theme           string
+	Tags            []string
+}
+
+// Query describes predictable activity discovery criteria. Classification and
+// tag matching is exact apart from case; duration bounds are inclusive.
+type Query struct {
+	Search, Phase, Theme, Tag              string
+	MinDurationSeconds, MaxDurationSeconds *int
 }
 
 type Activity struct {
@@ -102,8 +112,8 @@ func (e ValidationErrors) Is(target error) bool { return target == ErrInvalidInp
 
 // Store is the owner-scoped persistence boundary used by the library.
 type Store interface {
-	ListCurrent(context.Context, string, string) ([]Summary, error)
-	ListArchived(context.Context, string, string) ([]Summary, error)
+	ListCurrent(context.Context, string, Query) ([]Summary, error)
+	ListArchived(context.Context, string, Query) ([]Summary, error)
 	FindCurrent(context.Context, string, string) (Activity, error)
 	FindArchived(context.Context, string, string) (Activity, error)
 	Create(context.Context, string, Input) (Activity, error)
@@ -295,17 +305,24 @@ func NewLibrary(store Store, policy authorization.Policy) (*Library, error) {
 	return &Library{store: store, policy: policy}, nil
 }
 
-func (l *Library) List(ctx context.Context, principal authorization.Principal, search string) ([]Summary, error) {
-	return l.list(ctx, principal, search, false)
+func (l *Library) List(ctx context.Context, principal authorization.Principal, query Query) ([]Summary, error) {
+	return l.list(ctx, principal, query, false)
 }
 
-func (l *Library) ListArchived(ctx context.Context, principal authorization.Principal, search string) ([]Summary, error) {
-	return l.list(ctx, principal, search, true)
+func (l *Library) ListArchived(ctx context.Context, principal authorization.Principal, query Query) ([]Summary, error) {
+	return l.list(ctx, principal, query, true)
 }
 
-func (l *Library) list(ctx context.Context, principal authorization.Principal, search string, archived bool) ([]Summary, error) {
-	search = strings.TrimSpace(search)
-	if !utf8.ValidString(search) || len(search) > MaxSearchBytes {
+func (l *Library) list(ctx context.Context, principal authorization.Principal, query Query, archived bool) ([]Summary, error) {
+	query.Search = strings.TrimSpace(query.Search)
+	query.Phase = strings.TrimSpace(query.Phase)
+	query.Theme = strings.TrimSpace(query.Theme)
+	query.Tag = strings.TrimSpace(query.Tag)
+	if !validQueryText(query.Search, MaxSearchBytes) ||
+		!validQueryText(query.Phase, MaxClassification) ||
+		!validQueryText(query.Theme, MaxClassification) ||
+		!validQueryText(query.Tag, MaxTagBytes) ||
+		!validDurationBounds(query.MinDurationSeconds, query.MaxDurationSeconds) {
 		return nil, ErrInvalidQuery
 	}
 	if err := l.policy.Authorize(principal, authorization.Read, principal.OwnerID); err != nil {
@@ -314,9 +331,9 @@ func (l *Library) list(ctx context.Context, principal authorization.Principal, s
 	var items []Summary
 	var err error
 	if archived {
-		items, err = l.store.ListArchived(ctx, principal.OwnerID, search)
+		items, err = l.store.ListArchived(ctx, principal.OwnerID, query)
 	} else {
-		items, err = l.store.ListCurrent(ctx, principal.OwnerID, search)
+		items, err = l.store.ListCurrent(ctx, principal.OwnerID, query)
 	}
 	if err != nil {
 		return nil, err
@@ -327,6 +344,20 @@ func (l *Library) list(ctx context.Context, principal authorization.Principal, s
 		}
 	}
 	return items, nil
+}
+
+func validQueryText(value string, maximum int) bool {
+	return utf8.ValidString(value) && len(value) <= maximum
+}
+
+func validDurationBounds(minimum, maximum *int) bool {
+	if minimum != nil && (*minimum < 0 || *minimum > MaxDurationSeconds) {
+		return false
+	}
+	if maximum != nil && (*maximum < 0 || *maximum > MaxDurationSeconds) {
+		return false
+	}
+	return minimum == nil || maximum == nil || *minimum <= *maximum
 }
 
 func (l *Library) Detail(ctx context.Context, principal authorization.Principal, id string) (Activity, error) {

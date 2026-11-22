@@ -13,6 +13,7 @@ const testOwnerID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 type fakeStore struct {
 	listOwner, search        string
+	query                    Query
 	findOwner, findID        string
 	operation                string
 	items                    []Summary
@@ -117,14 +118,14 @@ func TestLibraryRecoveryDraftsUseRecoveryPolicyAndBoundedInput(t *testing.T) {
 	}
 }
 
-func (s *fakeStore) ListCurrent(_ context.Context, owner, search string) ([]Summary, error) {
+func (s *fakeStore) ListCurrent(_ context.Context, owner string, query Query) ([]Summary, error) {
 	s.operation = "list-current"
-	s.listOwner, s.search = owner, search
+	s.listOwner, s.search, s.query = owner, query.Search, query
 	return s.items, nil
 }
 
-func (s *fakeStore) ListArchived(_ context.Context, owner, search string) ([]Summary, error) {
-	s.operation, s.listOwner, s.search = "list-archived", owner, search
+func (s *fakeStore) ListArchived(_ context.Context, owner string, query Query) ([]Summary, error) {
+	s.operation, s.listOwner, s.search, s.query = "list-archived", owner, query.Search, query
 	return s.items, nil
 }
 
@@ -144,7 +145,7 @@ func TestLibraryArchivedViewsAndTransitionsUseOwnerRevision(t *testing.T) {
 	store := &fakeStore{items: []Summary{{ID: id, OwnerID: testOwnerID}}, item: Activity{ID: id, OwnerID: testOwnerID, Archived: true}}
 	library, principal := newTestLibrary(t, store)
 
-	if _, err := library.ListArchived(context.Background(), principal, " retained "); err != nil || store.operation != "list-archived" || store.search != "retained" {
+	if _, err := library.ListArchived(context.Background(), principal, Query{Search: " retained "}); err != nil || store.operation != "list-archived" || store.search != "retained" {
 		t.Fatalf("ListArchived() operation/search/error = %q/%q/%v", store.operation, store.search, err)
 	}
 	if _, err := library.ArchivedDetail(context.Background(), principal, strings.ToUpper(id)); err != nil || store.operation != "find-archived" || store.findID != id {
@@ -164,21 +165,39 @@ func TestLibraryArchivedViewsAndTransitionsUseOwnerRevision(t *testing.T) {
 func TestLibraryUsesOwnerScopeAndNormalizesSearch(t *testing.T) {
 	store := &fakeStore{items: []Summary{{ID: "one", OwnerID: testOwnerID, Title: "Known"}}}
 	library, principal := newTestLibrary(t, store)
-	items, err := library.List(context.Background(), principal, "  passing drill  ")
+	minimum, maximum := 60, 600
+	items, err := library.List(context.Background(), principal, Query{Search: "  passing drill  ", Phase: " Warmup ", Theme: " Handling ", Tag: " ball ", MinDurationSeconds: &minimum, MaxDurationSeconds: &maximum})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
 	if len(items) != 1 || store.listOwner != testOwnerID || store.search != "passing drill" {
 		t.Fatalf("List() = %+v, owner/search = %q/%q", items, store.listOwner, store.search)
 	}
+	if store.query.Phase != "Warmup" || store.query.Theme != "Handling" || store.query.Tag != "ball" || store.query.MinDurationSeconds == nil || *store.query.MinDurationSeconds != 60 {
+		t.Fatalf("List() normalized query = %+v", store.query)
+	}
 }
 
 func TestLibraryRejectsInvalidSearchBeforeStore(t *testing.T) {
 	store := &fakeStore{}
 	library, principal := newTestLibrary(t, store)
-	_, err := library.List(context.Background(), principal, strings.Repeat("x", MaxSearchBytes+1))
+	_, err := library.List(context.Background(), principal, Query{Search: strings.Repeat("x", MaxSearchBytes+1)})
 	if !errors.Is(err, ErrInvalidQuery) || store.listOwner != "" {
 		t.Fatalf("List() error = %v, store owner = %q", err, store.listOwner)
+	}
+}
+
+func TestLibraryRejectsInvalidDiscoveryBoundsBeforeStore(t *testing.T) {
+	store := &fakeStore{}
+	library, principal := newTestLibrary(t, store)
+	tooLong, minimum, maximum := strings.Repeat("x", MaxClassification+1), 601, 600
+	for _, query := range []Query{{Phase: tooLong}, {Tag: strings.Repeat("x", MaxTagBytes+1)}, {MinDurationSeconds: &minimum, MaxDurationSeconds: &maximum}} {
+		if _, err := library.List(context.Background(), principal, query); !errors.Is(err, ErrInvalidQuery) {
+			t.Fatalf("List(%+v) error = %v, want invalid query", query, err)
+		}
+	}
+	if store.listOwner != "" {
+		t.Fatalf("invalid discovery reached store for owner %q", store.listOwner)
 	}
 }
 

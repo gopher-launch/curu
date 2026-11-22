@@ -102,7 +102,7 @@ func TestActivityLibraryListSearchAndEmptyStates(t *testing.T) {
 		t.Fatalf("library input = principal %+v, search %q", library.principal, library.search)
 	}
 	body := response.Body.String()
-	if !strings.Contains(body, `href="/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"`) || !strings.Contains(body, "Evasion Gauntlet") {
+	if !strings.Contains(body, `href="/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb?`) || !strings.Contains(body, "Evasion Gauntlet") {
 		t.Errorf("list omitted stable link or known activity: %q", body)
 	}
 	if strings.Contains(body, "<script>Evasion") || !strings.Contains(body, "&lt;script&gt;") {
@@ -124,6 +124,55 @@ func TestActivityLibraryListSearchAndEmptyStates(t *testing.T) {
 	handler.ServeHTTP(noMatch, noMatchRequest)
 	if !strings.Contains(noMatch.Body.String(), "No current activities match") {
 		t.Errorf("empty search state missing: %q", noMatch.Body.String())
+	}
+}
+
+func TestActivityDiscoveryFiltersPreserveContextAndRejectInvalidRanges(t *testing.T) {
+	t.Parallel()
+	duration := 300
+	library := &fakeActivityLibrary{items: []activity.Summary{{
+		ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+		Title: "Passing square", Phase: "Warmup", Theme: "Handling", Tags: []string{"ball", "scan"}, DurationSeconds: &duration,
+	}}}
+	library.item = activity.Activity{ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Passing square", Revision: 1}
+	handler := newTestHandlerWithLibrary(t, library)
+	request := httptest.NewRequest(http.MethodGet, "/activities?q=pass&phase=Warmup&theme=Handling&tag=ball&min_duration=240&max_duration=360", nil)
+	request.Header.Set("Authorization", "Bearer owner")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d; body = %q", response.Code, response.Body.String())
+	}
+	if library.query.Search != "pass" || library.query.Phase != "Warmup" || library.query.Theme != "Handling" || library.query.Tag != "ball" ||
+		library.query.MinDurationSeconds == nil || *library.query.MinDurationSeconds != 240 || library.query.MaxDurationSeconds == nil || *library.query.MaxDurationSeconds != 360 {
+		t.Fatalf("library query = %+v", library.query)
+	}
+	body := response.Body.String()
+	for _, wanted := range []string{`name="phase" maxlength="100" value="Warmup"`, `name="theme" maxlength="100" value="Handling"`,
+		`name="tag" maxlength="50" value="ball"`, `name="min_duration"`, `value="240"`, `Passing square`, `Phase: Warmup`, `Theme: Handling`, `Tags: ball, scan`} {
+		if !strings.Contains(body, wanted) {
+			t.Errorf("filtered response missing %q: %q", wanted, body)
+		}
+	}
+	if !strings.Contains(body, `/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb?`) || !strings.Contains(body, `phase=Warmup`) {
+		t.Errorf("detail link did not retain discovery context: %q", body)
+	}
+	detailRequest := httptest.NewRequest(http.MethodGet, "/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb?q=pass&phase=Warmup&theme=Handling&tag=ball&min_duration=240&max_duration=360", nil)
+	detailRequest.Header.Set("Authorization", "Bearer owner")
+	detailResponse := httptest.NewRecorder()
+	handler.ServeHTTP(detailResponse, detailRequest)
+	if detailResponse.Code != http.StatusOK || !strings.Contains(detailResponse.Body.String(), `href="/activities?`) || !strings.Contains(detailResponse.Body.String(), `phase=Warmup`) {
+		t.Errorf("detail back link did not retain discovery context: status=%d body=%q", detailResponse.Code, detailResponse.Body.String())
+	}
+
+	for _, target := range []string{"/activities?min_duration=361&max_duration=360", "/activities?tag=one&tag=two", "/activities?unknown=value"} {
+		invalid := httptest.NewRequest(http.MethodGet, target, nil)
+		invalid.Header.Set("Authorization", "Bearer owner")
+		invalidResponse := httptest.NewRecorder()
+		handler.ServeHTTP(invalidResponse, invalid)
+		if invalidResponse.Code != http.StatusBadRequest {
+			t.Errorf("GET %s status = %d, want 400", target, invalidResponse.Code)
+		}
 	}
 }
 
@@ -443,7 +492,8 @@ func TestSessionEditorSelectsAndChangesPlacementsWithoutLosingEnteredData(t *tes
 		activityID  = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 	)
 	planner := &fakeSessionPlanner{item: session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Plan", Revision: 6, Blocks: []session.Block{{ID: blockID, Name: "Warmup", Placements: []session.Placement{{ID: placementID, Title: "Old snapshot", LocalNotes: "Watch feet"}}}}}}
-	library := &fakeActivityLibrary{items: []activity.Summary{{ID: activityID, Title: "Evasion game", Summary: "Find space"}}}
+	recommended := 480
+	library := &fakeActivityLibrary{items: []activity.Summary{{ID: activityID, Title: "Evasion game", Summary: "Find space", Phase: "Warmup", Theme: "Evasion", Tags: []string{"ball", "scan"}, DurationSeconds: &recommended}}}
 	policy, err := authorization.NewPolicy(authorization.ExternalIdentity{Issuer: "https://issuer.example/tenant", Subject: "coach-123"}, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
 	if err != nil {
 		t.Fatal(err)
@@ -456,7 +506,8 @@ func TestSessionEditorSelectsAndChangesPlacementsWithoutLosingEnteredData(t *tes
 	edit.Header.Set("Authorization", "Bearer owner")
 	shown := httptest.NewRecorder()
 	handler.ServeHTTP(shown, edit)
-	for _, wanted := range []string{"Old snapshot", "Watch feet", "Evasion game", "Find an activity", "retaining plan-local notes and duration", "event.submitter", "submitter.formAction"} {
+	for _, wanted := range []string{"Old snapshot", "Watch feet", "Evasion game", "Find an activity", "retaining plan-local notes and duration", "event.submitter", "submitter.formAction",
+		`id="activity-phase-filter"`, `id="activity-theme-filter"`, `id="activity-tag-filter"`, `data-activity-phase="Warmup"`, `data-activity-theme="Evasion"`, `data-activity-tags="ball,scan"`, `data-activity-duration="480"`, "filter in place and do not submit", "No current activities match all active discovery criteria", "duration>=minimum"} {
 		if shown.Code != http.StatusOK || !strings.Contains(shown.Body.String(), wanted) {
 			t.Fatalf("editor omitted %q: status=%d body=%q", wanted, shown.Code, shown.Body.String())
 		}
@@ -1341,6 +1392,7 @@ type fakeActivityLibrary struct {
 	err                  error
 	principal            authorization.Principal
 	search               string
+	query                activity.Query
 	id                   string
 	calls                int
 	input                activity.Input
@@ -1395,16 +1447,16 @@ func (l *fakeActivityLibrary) Update(_ context.Context, principal authorization.
 	return l.item, nil
 }
 
-func (l *fakeActivityLibrary) List(_ context.Context, principal authorization.Principal, search string) ([]activity.Summary, error) {
+func (l *fakeActivityLibrary) List(_ context.Context, principal authorization.Principal, query activity.Query) ([]activity.Summary, error) {
 	l.calls++
 	l.operation = "list-current"
-	l.principal, l.search = principal, search
+	l.principal, l.search, l.query = principal, query.Search, query
 	return l.items, l.err
 }
 
-func (l *fakeActivityLibrary) ListArchived(_ context.Context, principal authorization.Principal, search string) ([]activity.Summary, error) {
+func (l *fakeActivityLibrary) ListArchived(_ context.Context, principal authorization.Principal, query activity.Query) ([]activity.Summary, error) {
 	l.calls++
-	l.operation, l.principal, l.search = "list-archived", principal, search
+	l.operation, l.principal, l.search, l.query = "list-archived", principal, query.Search, query
 	return l.items, l.err
 }
 

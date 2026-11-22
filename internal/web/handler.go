@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -40,8 +41,8 @@ type requestAuthenticator interface {
 }
 
 type activityLibrary interface {
-	List(context.Context, authorization.Principal, string) ([]activity.Summary, error)
-	ListArchived(context.Context, authorization.Principal, string) ([]activity.Summary, error)
+	List(context.Context, authorization.Principal, activity.Query) ([]activity.Summary, error)
+	ListArchived(context.Context, authorization.Principal, activity.Query) ([]activity.Summary, error)
 	Detail(context.Context, authorization.Principal, string) (activity.Activity, error)
 	ArchivedDetail(context.Context, authorization.Principal, string) (activity.Activity, error)
 	Create(context.Context, authorization.Principal, activity.Input) (activity.Activity, error)
@@ -150,16 +151,17 @@ type pageData struct {
 
 type activityListData struct {
 	pageData
-	Activities []activitySummaryView
-	Search     string
-	Archived   bool
+	Activities                []activitySummaryView
+	Search, Phase, Theme, Tag string
+	MinDuration, MaxDuration  string
+	FiltersActive             bool
+	Archived                  bool
 }
 
 type activitySummaryView struct {
-	ID       string
-	Title    string
-	Summary  string
-	Duration string
+	ID, Title, Summary, Duration        string
+	Phase, Theme, Tags, DurationSeconds string
+	Href                                string
 }
 
 type progressionView struct {
@@ -182,6 +184,7 @@ type activityDetailData struct {
 	Progressions []progressionView
 	Revision     int64
 	Archived     bool
+	BackURL      string
 }
 
 type progressionFormView struct {
@@ -226,17 +229,16 @@ func (h *handler) listActivityState(w http.ResponseWriter, r *http.Request, arch
 		h.deny(w, r, http.StatusForbidden, "authorization_denied")
 		return
 	}
-	if len(r.URL.Query()["q"]) > 1 {
+	query, err := parseActivityQuery(r.URL.Query())
+	if err != nil {
 		h.rejectInput(w, http.StatusBadRequest)
 		return
 	}
-	search := strings.TrimSpace(r.URL.Query().Get("q"))
 	var items []activity.Summary
-	var err error
 	if archived {
-		items, err = h.library.ListArchived(r.Context(), principal, search)
+		items, err = h.library.ListArchived(r.Context(), principal, query)
 	} else {
-		items, err = h.library.List(r.Context(), principal, search)
+		items, err = h.library.List(r.Context(), principal, query)
 	}
 	if errors.Is(err, activity.ErrInvalidQuery) {
 		h.rejectInput(w, http.StatusBadRequest)
@@ -251,10 +253,20 @@ func (h *handler) listActivityState(w http.ResponseWriter, r *http.Request, arch
 		return
 	}
 	views := make([]activitySummaryView, len(items))
+	contextQuery := activityQueryValues(query).Encode()
 	for index, item := range items {
+		href := "/activities/" + item.ID
+		if archived {
+			href += "/archived"
+		}
+		if contextQuery != "" {
+			href += "?" + contextQuery
+		}
 		views[index] = activitySummaryView{
 			ID: item.ID, Title: item.Title, Summary: item.Summary,
-			Duration: formatDuration(item.DurationSeconds),
+			Duration: formatDuration(item.DurationSeconds), Phase: item.Phase, Theme: item.Theme,
+			Tags: strings.Join(item.Tags, ", "), DurationSeconds: optionalIntString(item.DurationSeconds),
+			Href: href,
 		}
 	}
 	title := "Activities · Curu"
@@ -262,8 +274,78 @@ func (h *handler) listActivityState(w http.ResponseWriter, r *http.Request, arch
 		title = "Archived activities · Curu"
 	}
 	h.render(w, "activity-list", activityListData{
-		pageData: h.page(r, title), Activities: views, Search: search, Archived: archived,
+		pageData: h.page(r, title), Activities: views, Search: query.Search, Phase: query.Phase,
+		Theme: query.Theme, Tag: query.Tag, MinDuration: optionalIntString(query.MinDurationSeconds),
+		MaxDuration: optionalIntString(query.MaxDurationSeconds), FiltersActive: activityQueryActive(query), Archived: archived,
 	})
+}
+
+func parseActivityQuery(values url.Values) (activity.Query, error) {
+	allowed := map[string]bool{"q": true, "phase": true, "theme": true, "tag": true, "min_duration": true, "max_duration": true}
+	for name, entries := range values {
+		if !allowed[name] || len(entries) != 1 {
+			return activity.Query{}, activity.ErrInvalidQuery
+		}
+	}
+	minimum, err := parseOptionalQueryInt(values.Get("min_duration"))
+	if err != nil {
+		return activity.Query{}, activity.ErrInvalidQuery
+	}
+	maximum, err := parseOptionalQueryInt(values.Get("max_duration"))
+	if err != nil {
+		return activity.Query{}, activity.ErrInvalidQuery
+	}
+	if (minimum != nil && (*minimum < 0 || *minimum > activity.MaxDurationSeconds)) ||
+		(maximum != nil && (*maximum < 0 || *maximum > activity.MaxDurationSeconds)) ||
+		(minimum != nil && maximum != nil && *minimum > *maximum) {
+		return activity.Query{}, activity.ErrInvalidQuery
+	}
+	return activity.Query{Search: strings.TrimSpace(values.Get("q")), Phase: strings.TrimSpace(values.Get("phase")),
+		Theme: strings.TrimSpace(values.Get("theme")), Tag: strings.TrimSpace(values.Get("tag")),
+		MinDurationSeconds: minimum, MaxDurationSeconds: maximum}, nil
+}
+
+func parseOptionalQueryInt(value string) (*int, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return nil, err
+	}
+	return &parsed, nil
+}
+
+func activityQueryValues(query activity.Query) url.Values {
+	values := url.Values{}
+	for name, value := range map[string]string{"q": query.Search, "phase": query.Phase, "theme": query.Theme, "tag": query.Tag,
+		"min_duration": optionalIntString(query.MinDurationSeconds), "max_duration": optionalIntString(query.MaxDurationSeconds)} {
+		if value != "" {
+			values.Set(name, value)
+		}
+	}
+	return values
+}
+
+func activityQueryActive(query activity.Query) bool { return len(activityQueryValues(query)) != 0 }
+
+func optionalIntString(value *int) string {
+	if value == nil {
+		return ""
+	}
+	return strconv.Itoa(*value)
+}
+
+func activityListURL(archived bool, query activity.Query) string {
+	base := "/activities"
+	if archived {
+		base += "/archived"
+	}
+	if encoded := activityQueryValues(query).Encode(); encoded != "" {
+		base += "?" + encoded
+	}
+	return base
 }
 
 func (h *handler) activityDetail(w http.ResponseWriter, r *http.Request) {
@@ -278,6 +360,11 @@ func (h *handler) activityDetailState(w http.ResponseWriter, r *http.Request, ar
 	principal, ok := PrincipalFromContext(r.Context())
 	if !ok {
 		h.deny(w, r, http.StatusForbidden, "authorization_denied")
+		return
+	}
+	query, queryErr := parseActivityQuery(r.URL.Query())
+	if queryErr != nil {
+		h.rejectInput(w, http.StatusBadRequest)
 		return
 	}
 	var item activity.Activity
@@ -321,6 +408,7 @@ func (h *handler) activityDetailState(w http.ResponseWriter, r *http.Request, ar
 		Summary: item.Summary, Content: content, Duration: formatDuration(item.DurationSeconds),
 		Phase: item.Phase, Theme: item.Theme, Tags: item.Tags,
 		Progressions: progressions, Revision: item.Revision, Archived: archived,
+		BackURL: activityListURL(archived, query),
 	})
 }
 

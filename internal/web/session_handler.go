@@ -205,7 +205,7 @@ func (h *handler) editSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := sessionFormFromItem(h.page(r, "Edit "+item.Title+" · Curu"), item)
-	activities, err := h.library.List(r.Context(), principal, "")
+	activities, err := h.library.List(r.Context(), principal, activity.Query{})
 	if errors.Is(err, authorization.ErrDenied) {
 		h.deny(w, r, http.StatusForbidden, "authorization_denied")
 		return
@@ -423,7 +423,7 @@ func (h *handler) changeSessionPlacements(w http.ResponseWriter, r *http.Request
 }
 
 func (h *handler) sessionEditorActivities(ctx context.Context, principal authorization.Principal) ([]activitySummaryView, error) {
-	items, err := h.library.List(ctx, principal, "")
+	items, err := h.library.List(ctx, principal, activity.Query{})
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +433,9 @@ func (h *handler) sessionEditorActivities(ctx context.Context, principal authori
 func activitySummaryViews(items []activity.Summary) []activitySummaryView {
 	views := make([]activitySummaryView, len(items))
 	for i, item := range items {
-		views[i] = activitySummaryView{ID: item.ID, Title: item.Title, Summary: item.Summary, Duration: formatDuration(item.DurationSeconds)}
+		views[i] = activitySummaryView{ID: item.ID, Title: item.Title, Summary: item.Summary,
+			Duration: formatDuration(item.DurationSeconds), DurationSeconds: optionalIntString(item.DurationSeconds),
+			Phase: item.Phase, Theme: item.Theme, Tags: strings.Join(item.Tags, ",")}
 	}
 	return views
 }

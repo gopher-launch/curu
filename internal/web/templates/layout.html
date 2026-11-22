@@ -12,8 +12,8 @@
     header, main { margin: auto; max-width: 48rem; padding: 1rem; }
     header { border-bottom: 1px solid currentColor; }
     nav a { color: inherit; font-weight: 700; text-decoration: none; }
-    form[role="search"] { display: flex; gap: .5rem; margin-block: 1rem; }
-    input[type="search"] { flex: 1; min-width: 0; padding: .65rem; }
+    form[role="search"] { margin-block: 1rem; }
+    input[type="search"] { box-sizing: border-box; min-width: 0; padding: .65rem; width: 100%; }
     button { padding: .65rem 1rem; }
     button, summary, .touch-link { min-height: 2.75rem; }
     label { display: block; font-weight: 700; margin-top: 1rem; }
