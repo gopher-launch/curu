@@ -14,10 +14,11 @@ import (
 type Store interface {
 	session.Store
 	CreateTemplateFromSession(context.Context, string, string, int64, bool) (session.Session, error)
+	CreateSessionFromTemplate(context.Context, string, string, int64, bool) (session.Session, error)
 }
 
-// Catalog deliberately exposes template authoring only. Template-to-session
-// instantiation belongs to CURU-027 and is not part of this interface.
+// Catalog exposes reusable-template authoring and deliberate conversion at the
+// application boundary while the session planner remains template-unaware.
 type Catalog struct {
 	store   Store
 	planner *session.Planner
@@ -47,6 +48,22 @@ func (c *Catalog) SaveSession(ctx context.Context, principal authorization.Princ
 		return session.Session{}, session.ValidationErrors{"revision": "Reload this session before saving it as a template."}
 	}
 	return c.store.CreateTemplateFromSession(ctx, principal.OwnerID, id, revision, archived)
+}
+
+// Instantiate creates a new occurrence from one deliberately selected current
+// or archived template. The store owns the atomic deep-copy transaction.
+func (c *Catalog) Instantiate(ctx context.Context, principal authorization.Principal, id string, revision int64, archived bool) (session.Session, error) {
+	id, err := authorization.NormalizeUUID(id)
+	if err != nil {
+		return session.Session{}, session.ErrNotFound
+	}
+	if err := c.policy.Authorize(principal, authorization.Mutate, principal.OwnerID); err != nil {
+		return session.Session{}, err
+	}
+	if revision < 1 {
+		return session.Session{}, session.ValidationErrors{"revision": "Reload this template before creating a session."}
+	}
+	return c.store.CreateSessionFromTemplate(ctx, principal.OwnerID, id, revision, archived)
 }
 
 func (c *Catalog) List(ctx context.Context, principal authorization.Principal, archived bool) ([]session.Summary, error) {

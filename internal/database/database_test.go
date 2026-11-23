@@ -599,12 +599,65 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if sessionItems, err := sessions.List(ctx, ownerID, false); err != nil || slices.ContainsFunc(sessionItems, func(item session.Summary) bool { return item.ID == reusable.ID }) {
 		t.Fatalf("template leaked into sessions: items=%+v error=%v", sessionItems, err)
 	}
-	updatedTemplate, err := templates.Update(ctx, ownerID, reusable.ID, reusable.Revision, session.Input{Title: "Reusable edited", Intent: reusable.Intent, Blocks: []session.BlockInput{{ID: templateBlock.ID, Name: "Reusable block", Intent: templateBlock.Intent, ObservationLens: templateBlock.ObservationLens, Placements: []session.PlacementInput{{ID: templatePlacement.ID, DurationSeconds: intPointer(90)}}}, {ID: reusable.Blocks[1].ID, Name: reusable.Blocks[1].Name}}})
+	updatedTemplate, err := templates.Update(ctx, ownerID, reusable.ID, reusable.Revision, session.Input{Title: "Reusable edited", Intent: reusable.Intent, AllocationSeconds: reusable.AllocationSeconds, Blocks: []session.BlockInput{{ID: templateBlock.ID, Name: "Reusable block", Intent: templateBlock.Intent, ObservationLens: templateBlock.ObservationLens, AllocationSeconds: templateBlock.AllocationSeconds, Placements: []session.PlacementInput{{ID: templatePlacement.ID, DurationSeconds: intPointer(90)}}}, {ID: reusable.Blocks[1].ID, Name: reusable.Blocks[1].Name, AllocationSeconds: reusable.Blocks[1].AllocationSeconds}}})
 	if err != nil || updatedTemplate.Title != "Reusable edited" || *updatedTemplate.Blocks[0].Placements[0].DurationSeconds != 90 {
 		t.Fatalf("update template = %+v, error = %v", updatedTemplate, err)
 	}
 	if sourceAfterTemplateEdit, err := sessions.Find(ctx, ownerID, duplicateSource.ID, false); err != nil || sourceAfterTemplateEdit.Title != duplicateSource.Title || *sourceAfterTemplateEdit.Blocks[0].Placements[0].DurationSeconds != 75 {
 		t.Fatalf("source changed with template = %+v, error = %v", sourceAfterTemplateEdit, err)
+	}
+	currentBeforeFailedInstantiation, err := sessions.List(ctx, ownerID, false)
+	if err != nil {
+		t.Fatalf("list sessions before failed template instantiation: %v", err)
+	}
+	if _, err := templates.CreateSessionFromTemplate(ctx, ownerID, updatedTemplate.ID, updatedTemplate.Revision-1, false); !errors.Is(err, session.ErrConflict) {
+		t.Fatalf("stale CreateSessionFromTemplate() error = %v", err)
+	}
+	currentAfterStaleInstantiation, err := sessions.List(ctx, ownerID, false)
+	if err != nil || len(currentAfterStaleInstantiation) != len(currentBeforeFailedInstantiation) {
+		t.Fatalf("stale instantiation created a session: before=%d after=%d error=%v", len(currentBeforeFailedInstantiation), len(currentAfterStaleInstantiation), err)
+	}
+	if err := admin.Exec(`CREATE FUNCTION curu.fail_template_instantiation_test() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.name = 'Reusable block' THEN RAISE EXCEPTION 'forced instantiation failure'; END IF;
+			RETURN NEW;
+		END $$`).Error; err != nil {
+		t.Fatalf("create instantiation failure function: %v", err)
+	}
+	if err := admin.Exec(`CREATE TRIGGER fail_template_instantiation_test BEFORE INSERT ON curu.session_blocks FOR EACH ROW EXECUTE FUNCTION curu.fail_template_instantiation_test()`).Error; err != nil {
+		t.Fatalf("create instantiation failure trigger: %v", err)
+	}
+	if _, err := templates.CreateSessionFromTemplate(ctx, ownerID, updatedTemplate.ID, updatedTemplate.Revision, false); err == nil {
+		t.Fatal("CreateSessionFromTemplate() forced persistence failure = nil")
+	}
+	if err := admin.Exec(`DROP TRIGGER fail_template_instantiation_test ON curu.session_blocks; DROP FUNCTION curu.fail_template_instantiation_test()`).Error; err != nil {
+		t.Fatalf("drop instantiation failure fixture: %v", err)
+	}
+	currentAfterFailedInstantiation, err := sessions.List(ctx, ownerID, false)
+	if err != nil || len(currentAfterFailedInstantiation) != len(currentBeforeFailedInstantiation) {
+		t.Fatalf("failed instantiation did not roll back: before=%d after=%d error=%v", len(currentBeforeFailedInstantiation), len(currentAfterFailedInstantiation), err)
+	}
+	instantiated, err := templates.CreateSessionFromTemplate(ctx, ownerID, updatedTemplate.ID, updatedTemplate.Revision, false)
+	if err != nil {
+		t.Fatalf("CreateSessionFromTemplate() error = %v", err)
+	}
+	instantiatedBlock, instantiatedPlacement := instantiated.Blocks[0], instantiated.Blocks[0].Placements[0]
+	if instantiated.ID == updatedTemplate.ID || instantiated.Revision != 1 || instantiated.Archived || instantiated.Date != nil || instantiated.GroupContext != "" || instantiated.Title != updatedTemplate.Title || instantiated.Intent != updatedTemplate.Intent || instantiated.AllocationSeconds == nil || *instantiated.AllocationSeconds != 1200 || len(instantiated.Blocks) != len(updatedTemplate.Blocks) {
+		t.Fatalf("instantiated aggregate = %+v, template = %+v", instantiated, updatedTemplate)
+	}
+	if instantiatedBlock.ID == updatedTemplate.Blocks[0].ID || instantiatedBlock.Position != updatedTemplate.Blocks[0].Position || instantiatedBlock.Notes != "" || instantiatedBlock.ObservationLens != updatedTemplate.Blocks[0].ObservationLens || instantiatedBlock.AllocationSeconds == nil || *instantiatedBlock.AllocationSeconds != 420 {
+		t.Fatalf("instantiated block = %+v, template block = %+v", instantiatedBlock, updatedTemplate.Blocks[0])
+	}
+	if instantiatedPlacement.ID == updatedTemplate.Blocks[0].Placements[0].ID || instantiatedPlacement.LocalNotes != "" || instantiatedPlacement.DurationSeconds == nil || *instantiatedPlacement.DurationSeconds != 90 || instantiatedPlacement.ContentMarkdown != updatedTemplate.Blocks[0].Placements[0].ContentMarkdown || instantiatedPlacement.SourceActivityID != updatedTemplate.Blocks[0].Placements[0].SourceActivityID || instantiatedPlacement.Progressions[0].ID == updatedTemplate.Blocks[0].Placements[0].Progressions[0].ID {
+		t.Fatalf("instantiated placement = %+v, template placement = %+v", instantiatedPlacement, updatedTemplate.Blocks[0].Placements[0])
+	}
+	changedInstantiation, err := sessions.Update(ctx, ownerID, instantiated.ID, instantiated.Revision, session.Input{Title: "Occurrence edited", GroupContext: "U13 festival", Blocks: []session.BlockInput{{ID: instantiatedBlock.ID, Name: "Occurrence block", Notes: "Wet pitch", Placements: []session.PlacementInput{{ID: instantiatedPlacement.ID, LocalNotes: "Pair Jamie"}}}, {ID: instantiated.Blocks[1].ID, Name: instantiated.Blocks[1].Name}}})
+	if err != nil || changedInstantiation.Title != "Occurrence edited" {
+		t.Fatalf("change instantiated session = %+v, error = %v", changedInstantiation, err)
+	}
+	unchangedTemplate, err := templates.Find(ctx, ownerID, updatedTemplate.ID, false)
+	if err != nil || unchangedTemplate.Title != updatedTemplate.Title || unchangedTemplate.Blocks[0].Name != updatedTemplate.Blocks[0].Name || unchangedTemplate.Blocks[0].Placements[0].LocalNotes != "" {
+		t.Fatalf("template changed with instantiated session = %+v, error = %v", unchangedTemplate, err)
 	}
 	if _, err := templates.Update(ctx, ownerID, reusable.ID, reusable.Revision, session.Input{Title: "Stale template"}); !errors.Is(err, session.ErrConflict) {
 		t.Fatalf("stale template update error = %v", err)
@@ -619,6 +672,16 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	archivedTemplate, err := templates.Archive(ctx, ownerID, updatedTemplate.ID, updatedTemplate.Revision, true)
 	if err != nil || !archivedTemplate.Archived {
 		t.Fatalf("archive template = %+v, error = %v", archivedTemplate, err)
+	}
+	archivedInstantiation, err := templates.CreateSessionFromTemplate(ctx, ownerID, archivedTemplate.ID, archivedTemplate.Revision, true)
+	if err != nil || archivedInstantiation.Archived || archivedInstantiation.Date != nil || archivedInstantiation.Title != archivedTemplate.Title {
+		t.Fatalf("archived template instantiation = %+v, error = %v", archivedInstantiation, err)
+	}
+	if _, err := templates.CreateSessionFromTemplate(ctx, ownerID, archivedTemplate.ID, archivedTemplate.Revision, false); !errors.Is(err, session.ErrNotFound) {
+		t.Fatalf("archived template ordinary instantiation error = %v", err)
+	}
+	if err := admin.Exec("DELETE FROM curu.sessions WHERE id IN (?, ?)", changedInstantiation.ID, archivedInstantiation.ID).Error; err != nil {
+		t.Fatalf("remove instantiated session fixtures: %v", err)
 	}
 	restoredTemplate, err := templates.Archive(ctx, ownerID, archivedTemplate.ID, archivedTemplate.Revision, false)
 	if err != nil || restoredTemplate.Archived {

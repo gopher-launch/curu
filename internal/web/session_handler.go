@@ -225,6 +225,9 @@ func (h *handler) editSession(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("duplicated") == "1" {
 		data.Status = "Session duplicated as an independent undated plan."
 	}
+	if r.URL.Query().Get("instantiated") == "1" {
+		data.Status = "Session created as an independent undated copy of the template."
+	}
 	switch r.URL.Query().Get("placement") {
 	case "added":
 		data.Status = "Activity added and session changes saved."

@@ -366,6 +366,57 @@ func TestTemplateConversionEditorArchiveAndConflictRecovery(t *testing.T) {
 	}
 }
 
+func TestTemplateInstantiationUsesDeliberateCurrentAndArchivedActions(t *testing.T) {
+	t.Parallel()
+	const templateID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	const sessionID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+	planner := &fakeSessionPlanner{item: session.Session{ID: templateID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Reusable plan", Revision: 3}}
+	handler := newTestHandlerWithTemplates(t, planner)
+
+	current := httptest.NewRequest(http.MethodGet, "/templates/"+templateID, nil)
+	current.Header.Set("Authorization", "Bearer owner")
+	currentResponse := httptest.NewRecorder()
+	handler.ServeHTTP(currentResponse, current)
+	if currentResponse.Code != http.StatusOK || !strings.Contains(currentResponse.Body.String(), `action="/templates/`+templateID+`/instantiate"`) {
+		t.Fatalf("current template instantiate action missing: %d %q", currentResponse.Code, currentResponse.Body.String())
+	}
+
+	cookie := csrfCookie(t, handler)
+	planner.item.ID = sessionID
+	instantiate := newOwnerMutation(t, cookie, "/templates/"+templateID+"/instantiate", "revision=3&csrf_token="+cookie.Value)
+	instantiateResponse := httptest.NewRecorder()
+	handler.ServeHTTP(instantiateResponse, instantiate)
+	if instantiateResponse.Code != http.StatusSeeOther || instantiateResponse.Header().Get("Location") != "/sessions/"+sessionID+"/edit?instantiated=1" || planner.operation != "instantiate-template" || planner.id != templateID || planner.archived {
+		t.Fatalf("current instantiation = %d %q planner=%+v", instantiateResponse.Code, instantiateResponse.Header().Get("Location"), planner)
+	}
+
+	planner.item = session.Session{ID: templateID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Archived reusable plan", Revision: 4, Archived: true}
+	archived := httptest.NewRequest(http.MethodGet, "/templates/"+templateID+"/archived", nil)
+	archived.Header.Set("Authorization", "Bearer owner")
+	archivedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(archivedResponse, archived)
+	if archivedResponse.Code != http.StatusOK || !strings.Contains(archivedResponse.Body.String(), `action="/templates/`+templateID+`/archived/instantiate"`) || !strings.Contains(archivedResponse.Body.String(), "hidden from current templates") {
+		t.Fatalf("archived template action missing: %d %q", archivedResponse.Code, archivedResponse.Body.String())
+	}
+
+	planner.item.ID = sessionID
+	instantiateArchived := newOwnerMutation(t, cookie, "/templates/"+templateID+"/archived/instantiate", "revision=4&csrf_token="+cookie.Value)
+	instantiateArchivedResponse := httptest.NewRecorder()
+	handler.ServeHTTP(instantiateArchivedResponse, instantiateArchived)
+	if instantiateArchivedResponse.Code != http.StatusSeeOther || planner.operation != "instantiate-template" || !planner.archived {
+		t.Fatalf("archived instantiation = %d planner=%+v", instantiateArchivedResponse.Code, planner)
+	}
+
+	planner.item = session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Reusable plan", Revision: 1}
+	edit := httptest.NewRequest(http.MethodGet, "/sessions/"+sessionID+"/edit?instantiated=1", nil)
+	edit.Header.Set("Authorization", "Bearer owner")
+	editResponse := httptest.NewRecorder()
+	handler.ServeHTTP(editResponse, edit)
+	if editResponse.Code != http.StatusOK || !strings.Contains(editResponse.Body.String(), "independent undated copy of the template") {
+		t.Fatalf("instantiation confirmation missing: %d %q", editResponse.Code, editResponse.Body.String())
+	}
+}
+
 func TestSessionDetailWithoutBlocksOmitsDeadOutlineAction(t *testing.T) {
 	t.Parallel()
 	const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
@@ -1621,6 +1672,10 @@ func (p *fakeSessionPlanner) Duplicate(_ context.Context, principal authorizatio
 }
 func (p *fakeSessionPlanner) SaveSession(_ context.Context, principal authorization.Principal, id string, revision int64, archived bool) (session.Session, error) {
 	p.operation, p.principal, p.id, p.revision, p.archived = "save-template", principal, id, revision, archived
+	return p.item, p.err
+}
+func (p *fakeSessionPlanner) Instantiate(_ context.Context, principal authorization.Principal, id string, revision int64, archived bool) (session.Session, error) {
+	p.operation, p.principal, p.id, p.revision, p.archived = "instantiate-template", principal, id, revision, archived
 	return p.item, p.err
 }
 func (p *fakeSessionPlanner) Update(_ context.Context, principal authorization.Principal, id string, revision int64, input session.Input) (session.Session, error) {

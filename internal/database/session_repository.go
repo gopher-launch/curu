@@ -291,6 +291,85 @@ func (r *SessionRepository) CreateTemplateFromSession(ctx context.Context, owner
 	}
 	return r.Find(ctx, owner, templateID, false)
 }
+
+// CreateSessionFromTemplate transactionally deep-copies the stored reusable
+// snapshot into a new current session. Occurrence fields are cleared and no
+// activity-library rows are consulted.
+func (r *SessionRepository) CreateSessionFromTemplate(ctx context.Context, owner, sourceID string, revision int64, archived bool) (session.Session, error) {
+	if r.kind != "template" {
+		return session.Session{}, errors.New("template repository is required")
+	}
+	sessionID, err := newUUID()
+	if err != nil {
+		return session.Session{}, err
+	}
+	predicate := "archived_at IS NULL"
+	if archived {
+		predicate = "archived_at IS NOT NULL"
+	}
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var source sessionRow
+		err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
+			Preload("Blocks", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
+			Preload("Blocks.Placements", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
+			Preload("Blocks.Placements.Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
+			Where("owner_id = ? AND aggregate_kind = 'template' AND id = ? AND "+predicate, owner, sourceID).First(&source).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return session.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("read template for session instantiation: %w", err)
+		}
+		if source.Revision != revision {
+			return session.ErrConflict
+		}
+		if err := tx.Exec(`INSERT INTO curu.sessions
+			(id, owner_id, aggregate_kind, title, session_date, group_context, intent, allocation_seconds)
+			VALUES (?, ?, 'session', ?, NULL, '', ?, ?)`, sessionID, owner, source.Title, source.Intent, source.AllocationSeconds).Error; err != nil {
+			return fmt.Errorf("insert session from template: %w", err)
+		}
+		for _, block := range source.Blocks {
+			blockID, err := newUUID()
+			if err != nil {
+				return err
+			}
+			if err := tx.Exec(`INSERT INTO curu.session_blocks
+				(id, session_id, position, name, intent, notes, observation_lens, allocation_seconds)
+				VALUES (?, ?, ?, ?, ?, '', ?, ?)`, blockID, sessionID, block.Position, block.Name, block.Intent, block.ObservationLens, block.AllocationSeconds).Error; err != nil {
+				return fmt.Errorf("insert session block from template: %w", err)
+			}
+			for _, placement := range block.Placements {
+				placementID, err := newUUID()
+				if err != nil {
+					return err
+				}
+				if err := tx.Exec(`INSERT INTO curu.session_activity_placements
+					(id, block_id, position, source_activity_id, source_activity_revision, source_identity, title, summary, content_markdown, recommended_duration_seconds, duration_seconds, local_notes, phase, theme, tags)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`, placementID, blockID, placement.Position, placement.SourceActivityID, placement.SourceActivityRevision, placement.SourceIdentity, placement.Title, placement.Summary, placement.ContentMarkdown, placement.RecommendedDurationSeconds, placement.DurationSeconds, placement.Phase, placement.Theme, pq.Array(placement.Tags)).Error; err != nil {
+					return fmt.Errorf("insert session placement from template: %w", err)
+				}
+				for _, progression := range placement.Progressions {
+					progressionID, err := newUUID()
+					if err != nil {
+						return err
+					}
+					if err := tx.Exec(`INSERT INTO curu.session_placement_progressions
+						(id, placement_id, position, title, content_markdown, recommended_duration_seconds)
+						VALUES (?, ?, ?, ?, ?, ?)`, progressionID, placementID, progression.Position, progression.Title, progression.ContentMarkdown, progression.RecommendedDurationSeconds).Error; err != nil {
+						return fmt.Errorf("insert session progression from template: %w", err)
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return session.Session{}, err
+	}
+	destination := *r
+	destination.kind = "session"
+	return destination.Find(ctx, owner, sessionID, false)
+}
 func (r *SessionRepository) Update(ctx context.Context, owner, id string, revision int64, input session.Input) (session.Session, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return updateSessionAggregate(tx, r.kind, owner, id, revision, input)

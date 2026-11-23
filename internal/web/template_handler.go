@@ -82,6 +82,45 @@ func (h *handler) saveSessionAsTemplate(w http.ResponseWriter, r *http.Request, 
 	http.Redirect(w, r, "/templates/"+item.ID+"/edit?created=1", http.StatusSeeOther)
 }
 
+func (h *handler) instantiateCurrentTemplate(w http.ResponseWriter, r *http.Request) {
+	h.instantiateTemplate(w, r, false)
+}
+
+func (h *handler) instantiateArchivedTemplate(w http.ResponseWriter, r *http.Request) {
+	h.instantiateTemplate(w, r, true)
+}
+
+func (h *handler) instantiateTemplate(w http.ResponseWriter, r *http.Request, archived bool) {
+	principal, ok := PrincipalFromContext(r.Context())
+	if !ok {
+		h.deny(w, r, http.StatusForbidden, "authorization_denied")
+		return
+	}
+	revision, ok := h.parseActionRevision(w, r)
+	if !ok {
+		return
+	}
+	item, err := h.sessionTemplates.Instantiate(r.Context(), principal, r.PathValue("id"), revision, archived)
+	if errors.Is(err, session.ErrConflict) {
+		http.Error(w, "The template changed. Reload it before creating a session.", http.StatusConflict)
+		return
+	}
+	if errors.Is(err, session.ErrNotFound) {
+		h.notFound(w, r)
+		return
+	}
+	if errors.Is(err, authorization.ErrDenied) {
+		h.deny(w, r, http.StatusForbidden, "authorization_denied")
+		return
+	}
+	if err != nil {
+		h.serverError(w, "instantiate template", err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, "/sessions/"+item.ID+"/edit?instantiated=1", http.StatusSeeOther)
+}
+
 func (h *handler) templateDetail(w http.ResponseWriter, r *http.Request) {
 	h.templateDetailState(w, r, false)
 }

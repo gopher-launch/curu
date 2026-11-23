@@ -1,6 +1,6 @@
 # Session template field policy
 
-This document is the accepted CURU-026 reusable versus occurrence-specific boundary. CURU-010 implements its session-to-template direction and template authoring behavior; CURU-027 remains responsible for template-to-session instantiation. A requested policy change must be reconciled here before changing either runtime direction.
+This document is the accepted CURU-026 reusable versus occurrence-specific boundary. CURU-010 implements its session-to-template direction and template authoring behavior; CURU-027 implements template-to-session instantiation. A requested policy change must be reconciled here before changing either runtime direction.
 
 ## Rule
 
@@ -91,4 +91,4 @@ The review decision is the complete field map above, especially these deliberate
 3. intent, observation lens, allocations, and placement durations copy as editable defaults; and
 4. owned activity snapshots and provenance deep-copy without a library refresh.
 
-There are no remaining material field-policy questions. CURU-010 implements template schema discrimination, session-to-template conversion, authoring, recovery, archive behavior, routes, and transactional copy isolation. CURU-027 must implement the remaining template-to-session direction directly and must not add per-field prompting, inheritance, shared mutable records, or implicit library synchronization.
+There are no remaining material field-policy questions. CURU-010 implements template schema discrimination, session-to-template conversion, authoring, recovery, archive behavior, routes, and transactional copy isolation. CURU-027 implements the template-to-session direction directly without per-field prompting, inheritance, shared mutable records, or implicit library synchronization.
