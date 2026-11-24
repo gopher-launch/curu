@@ -37,5 +37,9 @@ case "$1" in
   delete)
     ${script_dir}/reset-kind-storage.sh --storage-dir /tmp/curu-kind --confirm-curu-local-data-loss
     ;;
+  get-owner-password)
+    kubectl -n curu-system get secret/curu-keycloak-credentials -o json | jq -r '.data."owner-password"' | base64 -d
+    echo
+    ;;
   *) printf 'unknown command: %s\n' "${command_name}" >&2; usage >&2; exit 2 ;;
 esac
