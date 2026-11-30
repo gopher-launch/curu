@@ -7,12 +7,209 @@ import (
 	"net/http/httptest"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/chromedp/chromedp"
 	"github.com/gopher-launch/curu/internal/session"
 )
+
+type browserRequestResult struct {
+	path   string
+	status int
+}
+
+type browserStatusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *browserStatusWriter) WriteHeader(status int) {
+	if w.status != 0 {
+		return
+	}
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *browserStatusWriter) Write(body []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(body)
+}
+
+func TestBrowserActivityButtonsSubmitDeclaredActionsAndPersistFreshReads(t *testing.T) {
+	browserPath := findChrome(t)
+	const (
+		activityID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		draftID    = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	)
+	library := &fakeActivityLibrary{persist: true, conflictRevision: 3}
+	application := newTestHandlerWithLibrary(t, library)
+	posted := make(chan browserRequestResult, 8)
+	var rejectAuth, rejectCSRF atomic.Bool
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer owner")
+		if r.Method == http.MethodPost {
+			r.Header.Set("Origin", "https://curu.example")
+			if rejectAuth.Swap(false) {
+				r.Header.Set("Authorization", "Bearer expired")
+			}
+			if rejectCSRF.Swap(false) {
+				r.Header.Set("X-CSRF-Token", "invalid")
+			}
+		}
+		capture := &browserStatusWriter{ResponseWriter: w}
+		application.ServeHTTP(capture, r)
+		if r.Method == http.MethodPost {
+			posted <- browserRequestResult{path: r.URL.Path, status: capture.status}
+		}
+	}))
+	defer server.Close()
+
+	allocatorOptions := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(browserPath), chromedp.Flag("ignore-certificate-errors", true))
+	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
+	defer cancelAllocator()
+	browser, cancelBrowser := chromedp.NewContext(allocator)
+	defer cancelBrowser()
+	ctx, cancel := context.WithTimeout(browser, 30*time.Second)
+	defer cancel()
+
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/activities/new"),
+		chromedp.WaitVisible(`#activity-form`, chromedp.ByQuery),
+		chromedp.SendKeys(`#title`, "Browser route regression", chromedp.ByQuery),
+		chromedp.SendKeys(`#tags`, "Initial", chromedp.ByQuery),
+		chromedp.SendKeys(`#content-markdown`, "# Original coaching", chromedp.ByQuery),
+		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
+		chromedp.WaitReady(`input[name="revision"][value="1"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("create activity through rendered form: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/activities", http.StatusSeeOther)
+
+	rejectAuth.Store(true)
+	var retainedTag, saveState string
+	if err := chromedp.Run(ctx,
+		chromedp.SetValue(`#tags`, "Retained after authentication rejection", chromedp.ByQuery),
+		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
+		chromedp.Sleep(200*time.Millisecond),
+		chromedp.Value(`#tags`, &retainedTag, chromedp.ByQuery),
+		chromedp.Text(`#save-state`, &saveState, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("exercise rejected authentication save: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/activities/"+activityID, http.StatusUnauthorized)
+	if retainedTag != "Retained after authentication rejection" || saveState != "Save not completed. Your unsaved changes remain." {
+		t.Fatalf("authentication rejection retained tag=%q feedback=%q", retainedTag, saveState)
+	}
+
+	rejectCSRF.Store(true)
+	if err := chromedp.Run(ctx,
+		chromedp.SetValue(`#tags`, "Retained after CSRF rejection", chromedp.ByQuery),
+		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
+		chromedp.Sleep(200*time.Millisecond),
+		chromedp.Value(`#tags`, &retainedTag, chromedp.ByQuery),
+		chromedp.Text(`#save-state`, &saveState, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("exercise rejected CSRF save: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/activities/"+activityID, http.StatusForbidden)
+	if retainedTag != "Retained after CSRF rejection" || saveState != "Save rejected. Your unsaved changes remain." {
+		t.Fatalf("CSRF rejection retained tag=%q feedback=%q", retainedTag, saveState)
+	}
+
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/activities/"+activityID+"/edit"),
+		chromedp.WaitReady(`input[name="revision"][value="1"]`, chromedp.ByQuery),
+		chromedp.SetValue(`#title`, "Browser route regression", chromedp.ByQuery),
+		chromedp.SetValue(`#tags`, "Space", chromedp.ByQuery),
+		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
+		chromedp.WaitReady(`input[name="revision"][value="2"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("edit tags through rendered form: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/activities/"+activityID, http.StatusSeeOther)
+
+	if err := chromedp.Run(ctx,
+		chromedp.SetValue(`#content-markdown`, "## Changed coaching content", chromedp.ByQuery),
+		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
+		chromedp.WaitReady(`input[name="revision"][value="3"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("edit Markdown through rendered form: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/activities/"+activityID, http.StatusSeeOther)
+
+	var detailText string
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/activities/"+activityID),
+		chromedp.WaitVisible(`article[data-activity-id="`+activityID+`"]`, chromedp.ByQuery),
+		chromedp.Text(`article[data-activity-id="`+activityID+`"]`, &detailText, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("read persisted activity detail: %v", err)
+	}
+	if !strings.Contains(detailText, "Space") || !strings.Contains(detailText, "Changed coaching content") {
+		t.Fatalf("fresh detail omitted persisted tag or Markdown: %q", detailText)
+	}
+
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/activities/"+activityID+"/edit"),
+		chromedp.WaitReady(`input[name="revision"][value="3"]`, chromedp.ByQuery),
+		chromedp.SetValue(`#content-markdown`, "Conflicting recovery content", chromedp.ByQuery),
+		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
+		chromedp.WaitVisible(`button[formaction="/activities/`+activityID+`/recovery-draft"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("render conflicting activity submission: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/activities/"+activityID, http.StatusConflict)
+
+	if err := chromedp.Run(ctx,
+		chromedp.Click(`button[formaction="/activities/`+activityID+`/recovery-draft"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`form[action="/recovery-drafts/`+draftID+`/discard"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("save conflict through explicit recovery-draft button: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/activities/"+activityID+"/recovery-draft", http.StatusSeeOther)
+
+	var recoveryText, recoveryContent string
+	if err := chromedp.Run(ctx,
+		chromedp.Text(`body`, &recoveryText, chromedp.ByQuery),
+		chromedp.Value(`#content-markdown`, &recoveryContent, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("read persisted recovery draft: %v", err)
+	}
+	if recoveryContent != "Conflicting recovery content" || !strings.Contains(recoveryText, "Recovery draft saved") {
+		t.Fatalf("fresh recovery read content=%q body=%q", recoveryContent, recoveryText)
+	}
+
+	if err := chromedp.Run(ctx,
+		chromedp.Evaluate(`document.getElementById("activity-form").action="https://127.0.0.1:1/transport-failure"`, nil),
+		chromedp.SetValue(`#content-markdown`, "Retained through transport failure", chromedp.ByQuery),
+		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
+		chromedp.Sleep(500*time.Millisecond),
+		chromedp.Value(`#content-markdown`, &recoveryContent, chromedp.ByQuery),
+		chromedp.Text(`#save-state`, &saveState, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("exercise transport failure: %v", err)
+	}
+	if recoveryContent != "Retained through transport failure" || saveState != "Save failed. Your unsaved changes remain; retry deliberately." {
+		t.Fatalf("transport failure retained content=%q feedback=%q", recoveryContent, saveState)
+	}
+}
+
+func assertBrowserRequest(t *testing.T, posted <-chan browserRequestResult, path string, status int) {
+	t.Helper()
+	select {
+	case got := <-posted:
+		if got.path != path || got.status != status {
+			t.Fatalf("browser POST = %s %d, want %s %d", got.path, got.status, path, status)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("browser did not POST %s", path)
+	}
+}
 
 func TestSessionReorderRetainsBrowserFocusAndViewport(t *testing.T) {
 	browserPath := findChrome(t)

@@ -999,6 +999,7 @@ func TestActivityFormUsesPreservationAwareSavePath(t *testing.T) {
 	body := pageResponse.Body.String()
 	for _, wanted := range []string{
 		`data-preserve-on-rejection="true"`, `addEventListener("submit"`, "event.preventDefault()",
+		`hasAttribute("formaction")`,
 		`"Content-Type": "application/x-www-form-urlencoded"`, `"HX-Request": "true"`,
 		`"X-CSRF-Token"`, `response.status === 401`, `response.status === 403`,
 		`CustomEvent("curu:authentication-required")`, `CustomEvent("curu:save-rejected")`,
@@ -1522,6 +1523,8 @@ type fakeActivityLibrary struct {
 	drafts               []activity.RecoveryDraftSummary
 	draft                activity.RecoveryDraft
 	draftErr             error
+	persist              bool
+	conflictRevision     int64
 }
 
 func (l *fakeActivityLibrary) ListRecoveryDrafts(_ context.Context, principal authorization.Principal) ([]activity.RecoveryDraftSummary, error) {
@@ -1539,6 +1542,9 @@ func (l *fakeActivityLibrary) RecoveryDraft(_ context.Context, principal authori
 func (l *fakeActivityLibrary) SaveRecoveryDraft(_ context.Context, principal authorization.Principal, id string, revision int64, input activity.Input) (activity.RecoveryDraft, error) {
 	l.calls++
 	l.operation, l.principal, l.id, l.revision, l.input = "save-draft", principal, id, revision, input
+	if l.persist && l.draftErr == nil {
+		l.draft = activity.RecoveryDraft{ID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", OwnerID: principal.OwnerID, ActivityID: id, BaseRevision: revision, Input: input}
+	}
 	return l.draft, l.draftErr
 }
 
@@ -1550,20 +1556,50 @@ func (l *fakeActivityLibrary) DiscardRecoveryDraft(_ context.Context, principal 
 
 func (l *fakeActivityLibrary) Create(_ context.Context, principal authorization.Principal, input activity.Input) (activity.Activity, error) {
 	l.calls++
-	l.principal, l.input = principal, input
+	l.operation, l.principal, l.input = "create", principal, input
 	if l.createErr != nil {
 		return activity.Activity{}, l.createErr
+	}
+	if l.persist {
+		if strings.TrimSpace(input.Title) == "" {
+			return activity.Activity{}, activity.ErrInvalidInput
+		}
+		l.item = persistedActivity("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", principal.OwnerID, 1, input)
 	}
 	return l.item, nil
 }
 
 func (l *fakeActivityLibrary) Update(_ context.Context, principal authorization.Principal, id string, revision int64, input activity.Input) (activity.Activity, error) {
 	l.calls++
-	l.principal, l.id, l.revision, l.input = principal, id, revision, input
+	l.operation, l.principal, l.id, l.revision, l.input = "update", principal, id, revision, input
 	if l.updateErr != nil {
 		return activity.Activity{}, l.updateErr
 	}
+	if l.persist {
+		if strings.TrimSpace(input.Title) == "" {
+			return activity.Activity{}, activity.ErrInvalidInput
+		}
+		if revision == l.conflictRevision || l.item.ID != id || l.item.Revision != revision {
+			return activity.Activity{}, activity.ErrConflict
+		}
+		l.item = persistedActivity(id, principal.OwnerID, revision+1, input)
+	}
 	return l.item, nil
+}
+
+func persistedActivity(id, ownerID string, revision int64, input activity.Input) activity.Activity {
+	item := activity.Activity{
+		ID: id, OwnerID: ownerID, Revision: revision, Title: input.Title, Summary: input.Summary,
+		ContentMarkdown: input.ContentMarkdown, DurationSeconds: input.DurationSeconds,
+		Phase: input.Phase, Theme: input.Theme, Tags: append([]string(nil), input.Tags...),
+	}
+	for position, progression := range input.Progressions {
+		item.Progressions = append(item.Progressions, activity.Progression{
+			Position: position, Title: progression.Title, ContentMarkdown: progression.ContentMarkdown,
+			DurationSeconds: progression.DurationSeconds,
+		})
+	}
+	return item
 }
 
 func (l *fakeActivityLibrary) List(_ context.Context, principal authorization.Principal, query activity.Query) ([]activity.Summary, error) {

@@ -65,7 +65,7 @@
       var saveState = document.getElementById("save-state");
       saveState.textContent = "Saving…";
       try {
-        var target = event.submitter && event.submitter.formAction ? event.submitter.formAction : activityForm.action;
+        var target = event.submitter && event.submitter.hasAttribute("formaction") ? event.submitter.formAction : activityForm.action;
         var response = await fetch(target, {
           method: "POST",
           credentials: "same-origin",
