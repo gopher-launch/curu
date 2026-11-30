@@ -211,6 +211,79 @@ func assertBrowserRequest(t *testing.T, posted <-chan browserRequestResult, path
 	}
 }
 
+func TestBrowserRejectedPlacementActionRetainsBothPlacedTitles(t *testing.T) {
+	browserPath := findChrome(t)
+	const (
+		sessionID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockOne  = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+		blockTwo  = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+		placeOne  = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+		placeTwo  = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+	)
+	planner := &fakeSessionPlanner{
+		item: session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Two copies", Revision: 7, Blocks: []session.Block{
+			{ID: blockOne, Name: "Arrival", Placements: []session.Placement{{ID: placeOne, SourceActivityID: "11111111-1111-4111-8111-111111111111", Title: "Shared source", LocalNotes: "First note"}}},
+			{ID: blockTwo, Name: "Warmup", Placements: []session.Placement{{ID: placeTwo, SourceActivityID: "11111111-1111-4111-8111-111111111111", Title: "Shared source", LocalNotes: "Second note"}}},
+		}},
+		placementErr: session.ValidationErrors{"placement_action": "Choose a placed activity."},
+	}
+	application := newTestHandlerWithSessions(t, planner)
+	posted := make(chan browserRequestResult, 1)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer owner")
+		if r.Method == http.MethodPost {
+			r.Header.Set("Origin", "https://curu.example")
+		}
+		capture := &browserStatusWriter{ResponseWriter: w}
+		application.ServeHTTP(capture, r)
+		if r.Method == http.MethodPost {
+			posted <- browserRequestResult{path: r.URL.Path, status: capture.status}
+		}
+	}))
+	defer server.Close()
+
+	allocatorOptions := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(browserPath), chromedp.Flag("ignore-certificate-errors", true))
+	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
+	defer cancelAllocator()
+	browser, cancelBrowser := chromedp.NewContext(allocator)
+	defer cancelBrowser()
+	ctx, cancel := context.WithTimeout(browser, 20*time.Second)
+	defer cancel()
+
+	var errorText, enteredTitle string
+	var placedTitles, fallbackTitles int
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
+		chromedp.WaitVisible(`#session-form`, chromedp.ByQuery),
+		chromedp.SetValue(`#session-title`, "Entered title", chromedp.ByQuery),
+		chromedp.Click(`button[name="placement_action"][value="remove"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`p.error[role="alert"]`, chromedp.ByQuery),
+		chromedp.Text(`p.error[role="alert"]`, &errorText, chromedp.ByQuery),
+		chromedp.Value(`#session-title`, &enteredTitle, chromedp.ByQuery),
+		chromedp.Evaluate(`Array.from(document.querySelectorAll(".session-block-editor strong")).filter(function(node){return node.textContent==="Shared source"}).length`, &placedTitles),
+		chromedp.Evaluate(`Array.from(document.querySelectorAll(".session-block-editor strong")).filter(function(node){return node.textContent==="Placed activity"}).length`, &fallbackTitles),
+	); err != nil {
+		t.Fatalf("reject placement action through rendered form: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusUnprocessableEntity)
+	if errorText != "Choose a placed activity. No session changes were saved; your entered changes remain below." || enteredTitle != "Entered title" || placedTitles != 2 || fallbackTitles != 0 {
+		t.Fatalf("rejected browser state error=%q title=%q placed=%d fallback=%d", errorText, enteredTitle, placedTitles, fallbackTitles)
+	}
+
+	var revision string
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
+		chromedp.WaitVisible(`#session-form`, chromedp.ByQuery),
+		chromedp.Value(`input[name="revision"]`, &revision, chromedp.ByQuery),
+		chromedp.Evaluate(`Array.from(document.querySelectorAll(".session-block-editor strong")).filter(function(node){return node.textContent==="Shared source"}).length`, &placedTitles),
+	); err != nil {
+		t.Fatalf("read fresh authoritative editor: %v", err)
+	}
+	if revision != "7" || placedTitles != 2 {
+		t.Fatalf("fresh editor revision=%q placements=%d", revision, placedTitles)
+	}
+}
+
 func TestSessionReorderRetainsBrowserFocusAndViewport(t *testing.T) {
 	browserPath := findChrome(t)
 	const (

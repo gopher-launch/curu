@@ -215,6 +215,13 @@
 - Editor continuity and repeat safety: successful moves return to and focus the moved block or placement and report that entered fields were saved. Because browser Fetch omits a followed redirect's fragment, the preservation-aware submit path carries the initiating reorder control's validated item identity into the final same-origin navigation. The clicked submit control is disabled while the request is active and restored after retryable browser failures; the consumed aggregate revision prevents a repeated or concurrent submission from applying a second move.
 - Verification: focused planner and handler tests cover action validation, first/last controls, complete submitted-field preservation, focused redirects, and in-flight submit suppression. An executable Chrome/Chromium regression submits the real editor at a 390 px viewport and verifies the final fragment, focused moved item, and visible retained context; it skips when no supported browser executable is installed. The disposable PostgreSQL test covers deterministic block and placement swaps, stale repeated actions, boundary rollback, revision advancement, and retained unrelated edits through the restricted runtime repository.
 
+## Rejected session-placement action continuity
+
+- Delivery: CURU-029
+- Identity-preserving rejection: each rendered placement submits its bounded display title alongside the stable placement ID, local notes, and optional timing. A missing or invalid structural-action selection reconstructs the entered editor with its original placed titles instead of anonymous `Placed activity` fallbacks; display metadata never enters the session mutation input or changes the plan-owned snapshot.
+- Explicit outcome: placement-action validation returns its specific reason and states that no session changes were saved. Submitted session fields, block order, placement IDs, local notes, allocations, and durations remain visible for correction, while successful revision-checked, owner-scoped, placement-ID removal semantics are unchanged.
+- Transaction evidence: focused handler and actual-button Chrome checks cover two independent placements copied from the same source, missing selection, retained entered fields, unchanged fresh editor membership, and revision continuity. The pinned disposable PostgreSQL check proves an invalid placement ID rolls back the aggregate edit and retains both same-source placements and the original revision; no destructive path was found.
+
 ## Optional session timing and feedback
 
 - Delivery: CURU-008

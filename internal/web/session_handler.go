@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gopher-launch/curu/internal/activity"
 	"github.com/gopher-launch/curu/internal/authorization"
@@ -380,7 +381,7 @@ func (h *handler) changeSessionPlacements(w http.ResponseWriter, r *http.Request
 	}
 	item, err := h.sessions.ApplyPlacementAction(r.Context(), principal, id, revision, input, action)
 	if errors.Is(err, session.ErrInvalidInput) {
-		data.ErrorSummary = "Choose a valid action for this saved block or activity, then try again. Your entered changes remain below."
+		data.ErrorSummary = placementActionError(err) + " No session changes were saved; your entered changes remain below."
 		h.renderStatus(w, "session-form", data, http.StatusUnprocessableEntity)
 		return
 	}
@@ -427,6 +428,16 @@ func (h *handler) changeSessionPlacements(w http.ResponseWriter, r *http.Request
 		target += "#item-" + action.PlacementID
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func placementActionError(err error) string {
+	var validation session.ValidationErrors
+	if errors.As(err, &validation) {
+		if message := strings.TrimSpace(validation["placement_action"]); message != "" {
+			return message
+		}
+	}
+	return "Choose a valid action for this saved block or activity, then try again."
 }
 
 func (h *handler) sessionEditorActivities(ctx context.Context, principal authorization.Principal) ([]activitySummaryView, error) {
@@ -569,22 +580,30 @@ func (h *handler) parseSessionForm(w http.ResponseWriter, r *http.Request, headi
 	for i := range names {
 		view := sessionBlockFormView{ID: ids[i], Name: names[i], Intent: intents[i], Notes: notes[i], ObservationLens: lenses[i], Allocation: allocations[i]}
 		placementIDs := r.PostForm["placement_id_"+view.ID]
+		placementTitles := r.PostForm["placement_title_"+view.ID]
 		placementNotes := r.PostForm["placement_notes_"+view.ID]
 		placementDurations := r.PostForm["placement_duration_seconds_"+view.ID]
+		if len(placementTitles) == 0 && len(placementIDs) > 0 {
+			placementTitles = make([]string, len(placementIDs))
+		}
 		if len(placementDurations) == 0 && len(placementIDs) > 0 {
 			placementDurations = make([]string, len(placementIDs))
 		}
 		if len(placementNotes) == 0 && len(placementIDs) > 0 {
 			placementNotes = make([]string, len(placementIDs))
 		}
-		if len(placementIDs) != len(placementNotes) || len(placementIDs) != len(placementDurations) || len(placementIDs) > session.MaxPlacementsPerBlock {
+		if len(placementIDs) != len(placementTitles) || len(placementIDs) != len(placementNotes) || len(placementIDs) != len(placementDurations) || len(placementIDs) > session.MaxPlacementsPerBlock {
 			h.rejectInput(w, http.StatusBadRequest)
 			return session.Input{}, data, false
 		}
 		blockInput := session.BlockInput{ID: view.ID, Name: view.Name, Intent: view.Intent, Notes: view.Notes, ObservationLens: view.ObservationLens}
 		blockInput.AllocationSeconds = parseOptionalTiming(view.Allocation, "Block allocation", &data.ErrorSummary)
 		for j := range placementIDs {
-			placementView := sessionPlacementFormView{ID: placementIDs[j], LocalNotes: placementNotes[j], Duration: placementDurations[j]}
+			if !utf8.ValidString(placementTitles[j]) || len(placementTitles[j]) > session.MaxTitleBytes {
+				h.rejectInput(w, http.StatusBadRequest)
+				return session.Input{}, data, false
+			}
+			placementView := sessionPlacementFormView{ID: placementIDs[j], Title: placementTitles[j], LocalNotes: placementNotes[j], Duration: placementDurations[j]}
 			duration := parseOptionalTiming(placementView.Duration, "Activity duration", &data.ErrorSummary)
 			view.Placements = append(view.Placements, placementView)
 			blockInput.Placements = append(blockInput.Placements, session.PlacementInput{ID: placementView.ID, LocalNotes: placementView.LocalNotes, DurationSeconds: duration})

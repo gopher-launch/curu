@@ -452,6 +452,36 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if sourceAfterRemoval, findErr := repository.FindCurrent(ctx, ownerID, replacementSource.ID); findErr != nil || sourceAfterRemoval.Title != replacementSource.Title {
 		t.Fatalf("library source after plan removal = %+v, error = %v", sourceAfterRemoval, findErr)
 	}
+	// A missing selection is stopped by the planner, and an invalid placement
+	// selection cannot turn a plan-wide action into a wildcard delete. At the
+	// repository boundary, the aggregate edit and invalid removal roll back
+	// together, retaining two independent placements copied from the same source
+	// and the old revision.
+	rejectedSession, err := sessions.Create(ctx, ownerID, session.Input{Title: "Rejected action plan", Blocks: []session.BlockInput{{Name: "Arrival"}, {Name: "Warmup"}}})
+	if err != nil {
+		t.Fatalf("create rejected-action session: %v", err)
+	}
+	rejectedSession, err = sessions.AddPlacement(ctx, ownerID, rejectedSession.ID, rejectedSession.Blocks[0].ID, rejectedSession.Revision, snapshotSource.ID)
+	if err != nil {
+		t.Fatalf("add first repeated-source placement: %v", err)
+	}
+	rejectedSession, err = sessions.AddPlacement(ctx, ownerID, rejectedSession.ID, rejectedSession.Blocks[1].ID, rejectedSession.Revision, snapshotSource.ID)
+	if err != nil {
+		t.Fatalf("add second repeated-source placement: %v", err)
+	}
+	rejectedRevision := rejectedSession.Revision
+	rejectedInput := sessionInputForTest(rejectedSession)
+	rejectedInput.Title = "Must roll back"
+	if _, err := sessions.ApplyPlacementAction(ctx, ownerID, rejectedSession.ID, rejectedRevision, rejectedInput, session.PlacementAction{Kind: session.RemovePlacementAction, PlacementID: "77777777-7777-4777-8777-777777777777"}); !errors.Is(err, session.ErrNotFound) {
+		t.Fatalf("invalid-selection removal error = %v, want not found", err)
+	}
+	rejectedTruth, err := sessions.Find(ctx, ownerID, rejectedSession.ID, false)
+	if err != nil || rejectedTruth.Revision != rejectedRevision || rejectedTruth.Title != "Rejected action plan" || len(rejectedTruth.Blocks) != 2 || len(rejectedTruth.Blocks[0].Placements) != 1 || len(rejectedTruth.Blocks[1].Placements) != 1 || rejectedTruth.Blocks[0].Placements[0].SourceActivityID != snapshotSource.ID || rejectedTruth.Blocks[1].Placements[0].SourceActivityID != snapshotSource.ID {
+		t.Fatalf("truth after invalid-selection removal = %+v, error = %v", rejectedTruth, err)
+	}
+	if err := admin.Exec("DELETE FROM curu.sessions WHERE id = ?", rejectedSession.ID).Error; err != nil {
+		t.Fatalf("remove rejected-action fixture: %v", err)
+	}
 	sessionDraft, err := sessions.SaveRecoveryDraft(ctx, ownerID, actionSession.ID, actionSession.Revision-1, actionSession, session.PlacementAction{Kind: session.RemovePlacementAction, PlacementID: moved.ID}, false)
 	if err != nil || sessionDraft.Plan.Title != actionSession.Title || sessionDraft.Action.Kind != session.RemovePlacementAction {
 		t.Fatalf("SaveRecoveryDraft() = %+v, error = %v", sessionDraft, err)

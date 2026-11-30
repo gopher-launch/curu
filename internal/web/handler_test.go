@@ -658,6 +658,56 @@ func TestSessionEditorSelectsAndChangesPlacementsWithoutLosingEnteredData(t *tes
 	}
 }
 
+func TestRejectedPlacementActionPreservesPlacedIdentityAndSubmittedFields(t *testing.T) {
+	t.Parallel()
+	const (
+		sessionID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockOne  = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+		blockTwo  = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+		placeOne  = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+		placeTwo  = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+	)
+	durationOne, durationTwo := 90, 120
+	planner := &fakeSessionPlanner{
+		item: session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Authoritative plan", Revision: 7, Blocks: []session.Block{
+			{ID: blockOne, Name: "Arrival", Placements: []session.Placement{{ID: placeOne, SourceActivityID: "11111111-1111-4111-8111-111111111111", Title: "Shared source", LocalNotes: "First saved note", DurationSeconds: &durationOne}}},
+			{ID: blockTwo, Name: "Warmup", Placements: []session.Placement{{ID: placeTwo, SourceActivityID: "11111111-1111-4111-8111-111111111111", Title: "Shared source", LocalNotes: "Second saved note", DurationSeconds: &durationTwo}}},
+		}},
+		placementErr: session.ValidationErrors{"placement_action": "Choose a placed activity."},
+	}
+	handler := newTestHandlerWithSessions(t, planner)
+	cookie := csrfCookie(t, handler)
+	values := "title=Entered+plan&date=&group_context=U14&intent=Keep+width&allocation_seconds=600&revision=7" +
+		"&block_id=" + blockOne + "&block_name=Arrival+edited&block_intent=Scan&block_notes=Keep+arrival&block_observation_lens=Space&block_allocation_seconds=180" +
+		"&placement_id_" + blockOne + "=" + placeOne + "&placement_title_" + blockOne + "=Shared+source&placement_notes_" + blockOne + "=First+entered+note&placement_duration_seconds_" + blockOne + "=95" +
+		"&block_id=" + blockTwo + "&block_name=Warmup+edited&block_intent=Move&block_notes=Keep+warmup&block_observation_lens=Support&block_allocation_seconds=240" +
+		"&placement_id_" + blockTwo + "=" + placeTwo + "&placement_title_" + blockTwo + "=Shared+source&placement_notes_" + blockTwo + "=Second+entered+note&placement_duration_seconds_" + blockTwo + "=125" +
+		"&placement_action=remove&csrf_token=" + cookie.Value
+	request := newOwnerMutation(t, cookie, "/sessions/"+sessionID+"/placements", values)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	body := response.Body.String()
+	for _, wanted := range []string{"Choose a placed activity.", "No session changes were saved", "Entered plan", "Arrival edited", "Warmup edited", "First entered note", "Second entered note", `value="95"`, `value="125"`} {
+		if response.Code != http.StatusUnprocessableEntity || !strings.Contains(body, wanted) {
+			t.Fatalf("rejected response omitted %q: status=%d body=%q", wanted, response.Code, body)
+		}
+	}
+	if got := strings.Count(body, `<strong>Shared source</strong>`); got != 2 || strings.Contains(body, `<strong>Placed activity</strong>`) {
+		t.Fatalf("rejected response placement identity count=%d body=%q", got, body)
+	}
+	if planner.item.Revision != 7 || len(planner.item.Blocks[0].Placements) != 1 || len(planner.item.Blocks[1].Placements) != 1 {
+		t.Fatalf("authoritative fake changed after rejection: %+v", planner.item)
+	}
+
+	freshRequest := httptest.NewRequest(http.MethodGet, "/sessions/"+sessionID+"/edit", nil)
+	freshRequest.Header.Set("Authorization", "Bearer owner")
+	fresh := httptest.NewRecorder()
+	handler.ServeHTTP(fresh, freshRequest)
+	if fresh.Code != http.StatusOK || strings.Count(fresh.Body.String(), `<strong>Shared source</strong>`) != 2 || !strings.Contains(fresh.Body.String(), `name="revision" value="7"`) {
+		t.Fatalf("fresh authoritative editor changed: status=%d body=%q", fresh.Code, fresh.Body.String())
+	}
+}
+
 func TestSessionEditorReordersWithBoundaryControlsAndFocusedRedirect(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1671,6 +1721,7 @@ type fakeSessionPlanner struct {
 	archived      bool
 	input         session.Input
 	action        session.PlacementAction
+	placementErr  error
 	savedSnapshot session.Session
 }
 
@@ -1733,6 +1784,9 @@ func (p *fakeSessionPlanner) Archive(_ context.Context, principal authorization.
 }
 func (p *fakeSessionPlanner) ApplyPlacementAction(_ context.Context, principal authorization.Principal, id string, revision int64, input session.Input, action session.PlacementAction) (session.Session, error) {
 	p.operation, p.principal, p.id, p.revision, p.input, p.action = "placement", principal, id, revision, input, action
+	if p.placementErr != nil {
+		return p.item, p.placementErr
+	}
 	return p.item, p.err
 }
 func (p *fakeSessionPlanner) SaveRecoveryDraft(_ context.Context, principal authorization.Principal, id string, revision int64, snapshot session.Session, input session.Input, action session.PlacementAction, currentArchived bool) (session.RecoveryDraft, error) {
