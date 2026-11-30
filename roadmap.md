@@ -1,7 +1,7 @@
 ---
 version: 1
 project: curu
-updated: 2026-11-23
+updated: 2026-11-30
 ---
 
 # Curu product roadmap
@@ -11,6 +11,8 @@ updated: 2026-11-23
 This is the approved initial product baseline and task backlog for the new Curu repository. It was prepared from `curu-product-roadmap-draft.md` (SHA-256 `e8d6131c6917840ae93e54c303057ce99bd9884b54ff2e8dda9a0ff31e2dc901`). CURU-001 and CURU-014 delivered the documentation and integration-contract baseline. CURU-002 delivered the minimal runnable application shell. CURU-019 delivered explicit PostgreSQL migrations, restricted runtime grants, and read-only startup compatibility. CURU-003 delivered the bounded coaching-library seed asset. CURU-004 delivered safe explicit seeded or intentionally empty dataset initialization. CURU-015 delivered standard-profile JWT validation and stable external-principal mapping. CURU-020 delivered the exact single-owner binding, deny-by-default use-case policy, and shared non-health request authorization. CURU-016 delivered the shared browser, CSRF, origin, proxy-trust, and HTMX-expiry boundary. CURU-013 delivered application-owned recovery manifests and an isolated PostgreSQL backup/restore exercise. CURU-005 delivered protected current-library browsing, literal title/text search, and complete activity detail pages. CURU-011 delivered combined phase, theme, tag and duration discovery with retained planning context. CURU-017 delivered protected activity creation/editing, optional classification, editable progressions, explicit save feedback, and atomic stale-write rejection. CURU-021 delivered non-destructive activity archive/restore. CURU-022 delivered bounded durable recovery drafts for conflicting activity submissions. CURU-006 delivered protected session planning with ordered named freeform blocks, aggregate revision checks, and session archive/restore. CURU-007 delivered independent plan-owned activity snapshots with copied progressions, recommendations and source provenance. CURU-023 delivered in-context multi-activity selection plus revision-checked replacement, cross-block movement and removal with plan-local property retention. CURU-024 delivered revision-checked block and placement move-up/down controls with deterministic boundaries and retained editor context. CURU-008 delivered optional whole-second session/block/placement timing, complete or partial totals, and non-blocking feedback. CURU-025 delivered bounded owner-scoped recovery copies for conflicting complete session edits and structural actions. CURU-018 delivered compact phone-oriented session reading with anchored navigation, expandable copied instructions, retained editing context, and an explicit real-device checklist. CURU-009 delivered independent undated session duplication from current or deliberately selected archived plans. CURU-026 delivered the accepted reusable/occurrence template field policy. CURU-010 delivered independent reusable-template authoring, lifecycle and conflict recovery. CURU-027 delivered revision-checked independent session instantiation from current or deliberately selected archived templates.
 
 Chris and Chappie own product direction. The accepted baseline below incorporates the October 19 decisions, the CURU-014 authentication contract, and the reviewed CURU-026 template field policy.
+
+The November 23 operator walkthrough and subsequent disposable investigation exposed a browser activity-save defect in the delivered authoring surface. The historical delivery statements record scope/provenance, not a claim that this defect is resolved. CURU-028 owns the repair; actual MVP acceptance remains pending.
 
 Start from scratch. The old Curu prototype is an excluded thought experiment, not a compatibility target or source to mine. Reuse only the explicitly supplied library/seed reference inputs. No existing application repository needs an architectural salvage assessment.
 
@@ -67,9 +69,9 @@ Recovery drafts preserve attempted user content separately from authoritative re
 ## Delivery rules
 
 - Execute/review one bounded Task at a time. Epics and Features organize work; only Kind: task entries can be selected. A milestone captures delivery scope across parents, not permission to implement a whole range.
-- CURU-001 made CURU-014 ready. Their documentation and reviewed integration-contract baselines made CURU-002 ready; subsequent delivered dependencies made CURU-006 ready. CURU-006 delivered session aggregates and made CURU-007 ready; CURU-007 delivered plan-owned activity snapshots and made CURU-023 ready; CURU-023 delivered structural placement editing and made CURU-024 and CURU-008 ready. CURU-024 delivered safe reordering, CURU-008 delivered optional timing, CURU-025 delivered conflict recovery, and CURU-018 delivered phone reading. CURU-009 then delivered independent duplication and made CURU-026 ready. CURU-026 delivered the reviewed field policy, CURU-010 delivered template authoring, and CURU-027 delivered independent template instantiation. CURU-011 delivered predictable activity filters. CURU-012 is now ready. Promote the next eligible Task through reviewed candidate reconciliation when its concrete prerequisites and acceptance are satisfied; do not promote unresolved product choices automatically.
+- CURU-001 made CURU-014 ready. Their documentation and reviewed integration-contract baselines made CURU-002 ready; subsequent delivered dependencies made CURU-006 ready. CURU-006 delivered session aggregates and made CURU-007 ready; CURU-007 delivered plan-owned activity snapshots and made CURU-023 ready; CURU-023 delivered structural placement editing and made CURU-024 and CURU-008 ready. CURU-024 delivered safe reordering, CURU-008 delivered optional timing, CURU-025 delivered conflict recovery, and CURU-018 delivered phone reading. CURU-009 then delivered independent duplication and made CURU-026 ready. CURU-026 delivered the reviewed field policy, CURU-010 delivered template authoring, and CURU-027 delivered independent template instantiation. CURU-011 delivered predictable activity filters. CURU-028 is the first application follow-up to select from the confirmed operator findings. CURU-012 remains ready for evidence preparation but is deferred behind the confirmed repair work. Promote the next eligible Task through reviewed candidate reconciliation when its concrete prerequisites and acceptance are satisfied; do not promote unresolved product choices automatically.
 - Every candidate includes relevant documentation, focused verification, and concise roadmap reconciliation. Source is the truth of implemented behavior. Preserve existing IDs; no Task is delivered solely because it appears in this document.
-- CURU-001 through CURU-018 retain their draft identities. CURU-019 through CURU-027 split broad scopes/add explicit authorization, recovery and template-boundary work; detailed outcomes below are authoritative.
+- CURU-001 through CURU-018 retain their draft identities. CURU-019 through CURU-027 split broad scopes/add explicit authorization, recovery and template-boundary work. CURU-028 through CURU-036 are bounded operator follow-ups; detailed outcomes below are authoritative.
 - Product choices remain with Chris/Chappie. Design Tasks may produce explicit proposals for operator review. Do not invent approvals, fabricate human field results or silently turn a design question into code.
 - Keep later Tasks at useful planning depth. Before readiness, bound acceptance against the actual source. If a Task proves too large, revise/split it with traceable IDs rather than widening the selected scope.
 - Go/build/router/migration/library choices are routine implementation decisions within the accepted architecture. Use maintained standard tooling and document the choice; no broad platform abstraction.
@@ -88,7 +90,7 @@ Recovery drafts preserve attempted user content separately from authoritative re
 | M3: repeat planning                      | —                                                                                                            | Delivered independent session copies, reviewed field policy, reusable-template authoring and independent instantiation                                                                                           |
 | M4: MVP evidence and coaching acceptance | CURU-012                                                                                                     | Integrated evidence; Chris's actual-session acceptance remains a separate observed decision                                                                                                                      |
 
-Milestones list the remaining Tasks once; delivered task provenance remains in this status and `capabilities.md`. Concrete Task dependencies below determine eligibility; milestone labels are not dependency references. M1/M2 include foundation safety and their own verification. M4 is not deferred security or testing. Actual coaching acceptance is an operator outcome and is not inferred from delivery of CURU-012.
+Milestones list the remaining original Tasks once; delivered task provenance remains in this status and `capabilities.md`. Concrete Task dependencies below determine eligibility; milestone labels are not dependency references. M1/M2 include foundation safety and their own verification. M4 was not intended as deferred security or testing; the later confirmed save defect and revised deployment sign-out requirement must be resolved before claiming current MVP acceptance. Actual coaching acceptance is an operator outcome and is not inferred from delivery of CURU-012.
 
 ## Backlog organization
 
@@ -423,7 +425,7 @@ CURU-009 delivered independent duplication, CURU-026 delivered the accepted temp
 - Parent: none
 - Depends on: none
 
-**Objective:** Assemble the practical release evidence without fabricating operator acceptance or bundling unknown fixes.
+**Objective:** Assemble the practical release evidence after the confirmed operator-blocking repair work, without fabricating operator acceptance or bundling unknown fixes.
 
 **Acceptance criteria:**
 
@@ -434,9 +436,167 @@ CURU-009 delivered independent duplication, CURU-026 delivered the accepted temp
 
 **Verification:** Normal application checks plus source-bound evidence/report and an honest operator checklist. No live deployment, real-data reset or manufactured adverse event is required.
 
+## CURU-028 — Repair browser activity saves
+
+- Kind: task
+- Status: ready
+- Priority: high
+- Parent: none
+- Depends on: none
+
+**Objective:** Make the activity form submit to its declared create, edit, or recovery-draft action. Operator finding #5 was reproduced on a disposable installation built from `de29e440`: the browser posted create to `/activities/new` and edit to `/activities/{id}/edit`, received `422`/`405`, and retained neither a changed tag nor changed coaching content. Posting to the intended handlers persisted both fields.
+
+**Acceptance criteria:**
+
+- Resolve the submit target from an explicit button `formaction` only when present; otherwise use the form's action. Cover create, ordinary edit, and conflict recovery-draft buttons without redirecting or replaying rejected unsafe requests.
+- Preserve entered content and clear failure feedback on authentication, CSRF, validation, conflict, and transport failures. Navigate to the confirmed saved target only after successful persistence.
+- Verify separate tag and Markdown edits survive fresh detail/editor reads with advanced revision. Do not change the database schema, activity field policy, or gateway authentication to mask the route error.
+
+**Verification:** Mandatory Go suite and build, focused handler checks, and a browser regression that submits the rendered form through its actual buttons against disposable data. Record the request path/status and fresh-read result; a static assertion about JavaScript text alone is insufficient.
+
+## CURU-029 — Preserve placed activity identity after a rejected action
+
+- Kind: task
+- Status: planned
+- Priority: high
+- Parent: none
+- Depends on: none
+
+**Objective:** Fix the misleading session editor returned after an invalid placement action in operator findings #11–12. The current rejected-form reconstruction retains placement IDs but omits their titles and shows `Placed activity`, which can look like a destructive change even when no transaction committed.
+
+**Acceptance criteria:**
+
+- A missing or invalid selection returns specific feedback without introducing a blank placement, obscuring existing titles, or suggesting a save succeeded. Preserve all submitted session fields, block order, placement IDs, local notes, and timing.
+- Fresh authoritative detail/editor reads after the rejected action show unchanged placement membership and revision. If a genuinely destructive path is found during verification, address it within this Task and report the evidence.
+- Retain revision-checked, owner-scoped, plan-local removal semantics; an invalid action cannot remove all instances of the same source activity.
+
+**Verification:** Focused handler/browser and disposable repository checks for missing selection, same source placed in two blocks, rejected response, and fresh authoritative reads; mandatory Go suite and build.
+
+## CURU-030 — Put placement actions next to their blocks
+
+- Kind: task
+- Status: planned
+- Priority: high
+- Parent: none
+- Depends on: CURU-029
+
+**Objective:** Address operator findings #8, #11, and #13 by making add, replace, move, and remove available where the placed activity and target block are shown, without requiring repeated travel to the bottom action panel.
+
+**Acceptance criteria:**
+
+- Each saved block exposes an in-context way to find and add an activity; each placement exposes its own replace, move, and remove controls with an unambiguous target. The action cannot silently apply to another placement or all copies of a source activity.
+- Keep the growing plan visible, preserve entered session/block/placement fields across actions and errors, and retain atomic aggregate revision checks, copied snapshots, and plan-local properties.
+- Verify keyboard and phone-width operation on a representative multi-block plan. Do not turn the editor into a stage wizard or change the independent activity library.
+
+**Verification:** Focused browser interaction and disposable database scenarios for two copies of one activity in different blocks, target selection, local removal, stale revision, and retained unsaved fields; mandatory Go suite and build.
+
+## CURU-031 — Add an activity while creating its block
+
+- Kind: task
+- Status: planned
+- Priority: medium
+- Parent: none
+- Depends on: CURU-030
+
+**Objective:** Remove the forced create-blocks-first step described in operator finding #8 while retaining stable block identity and plan-owned activity snapshots.
+
+**Acceptance criteria:**
+
+- From a session editor, the owner can add a new named block and choose its initial activity without a separate save-and-reopen cycle. One revision-checked transaction creates the block and copies the selected current activity; a failed copy leaves neither a partial block nor a partial placement.
+- Existing blocks, placements, unsaved fields, ordering, recovery behavior, and owner scope remain intact. Empty blocks continue to be valid.
+- The UI makes the new block and initial activity visible in the growing plan after success; validation preserves the attempted input.
+
+**Verification:** Browser and disposable database checks for combined success, invalid/archived activity, stale session revision, and rollback; mandatory Go suite and build.
+
+## CURU-032 — Enter activity durations in hours and minutes
+
+- Kind: task
+- Status: planned
+- Priority: high
+- Parent: none
+- Depends on: none
+
+**Objective:** Address operator finding #4 by letting coaches enter recommended activity and progression durations in a readable hours/minutes form such as `00h:15m`, without manual seconds conversion.
+
+**Acceptance criteria:**
+
+- Render and parse clear hours/minutes controls for activity and progression recommendations. Preserve optional and zero values, existing stored second values, validation feedback, and the current maximum range; define how pre-existing non-minute-aligned values remain exact and editable.
+- Keep integer seconds as the persistence and domain unit. Do not silently round, rewrite stored durations on an unrelated save, or widen this Task into session timing controls.
+
+**Verification:** Round-trip and browser tests for blank, zero, 15 minutes, hour-plus-minute, bounds, invalid input, and existing second-precision data; mandatory Go suite and build.
+
+## CURU-033 — Make edit and library navigation explicit
+
+- Kind: task
+- Status: planned
+- Priority: medium
+- Parent: none
+- Depends on: none
+
+**Objective:** Address operator findings #6, #15, and #22 with direct edit-to-saved-detail navigation and a correctly named Activities navigation entry.
+
+**Acceptance criteria:**
+
+- Current activity and session editors link directly to their saved detail pages; the primary navigation labels the `/activities` destination `Activities`. A new unsaved item does not advertise a nonexistent detail page.
+- Navigation away from an editor with unsaved changes gives clear feedback and does not imply that a preview or an unsaved draft has been persisted. Archived and recovery views retain their correct destinations.
+- Keep live preview of unsaved content outside this small navigation Task; it remains an optional later design choice.
+
+**Verification:** Focused rendered-page and browser navigation checks for current/new/archived contexts and unsaved state; mandatory Go suite and build.
+
+## CURU-034 — Keep session activity discovery usable as the library grows
+
+- Kind: task
+- Status: planned
+- Priority: medium
+- Parent: none
+- Depends on: none
+
+**Objective:** Address operator finding #10: the session editor currently renders every current activity and hides nonmatches in the DOM, which becomes unwieldy with hundreds of activities.
+
+**Acceptance criteria:**
+
+- Provide bounded, accessible in-context discovery that does not render the whole library into every editor response. Retain the established literal/title/summary and exact classification/duration filter meanings, visible empty results, and selected target/plan context.
+- Keep server-side owner authorization and query bounds; discovery never changes a plan until an explicit revision-checked placement action. Define stable paging or result limits and make additional results reachable.
+
+**Verification:** Focused query, handler, and browser checks with a several-hundred-activity disposable library, including result limits, later-page selection, empty state, owner isolation, and preserved editor context; mandatory Go suite and build.
+
+## CURU-035 — Give new activities a coaching-content starting structure
+
+- Kind: task
+- Status: planned
+- Priority: medium
+- Parent: none
+- Depends on: none
+
+**Objective:** Respond to operator finding #19 that the empty coaching Markdown field provides too little guidance for a new activity.
+
+**Acceptance criteria:**
+
+- Agree a small set of suggested headings and instructions with the product owner within this Task, then show them as editable guidance or a deliberate insert action. Do not silently persist example text as authored content.
+- Keep the existing metadata, optional classification, Markdown safety boundary, and progressions intact until their separate field-policy decision. Existing activities and drafts must not be rewritten.
+
+**Verification:** Focused new/edit/recovery form checks plus a human review of the proposed starter wording; mandatory Go suite and build if code changes.
+
+## CURU-036 — Decide the role of separate activity progressions
+
+- Kind: task
+- Status: planned
+- Priority: medium
+- Parent: none
+- Depends on: none
+
+**Objective:** Resolve operator finding #20's objection to special progression fields. Separate progression rows are an implemented and accepted part of activities, copied placement snapshots, templates, seed data, and recovery manifests; removing them is a material product/data decision.
+
+**Acceptance criteria:**
+
+- Present a bounded choice between keeping structured progressions with improved authoring and folding them into coaching Markdown. Show consequences for existing seed/user content, order/duration semantics, saved session/template snapshots, recovery drafts, imports, migrations, and export/restore.
+- Record Chris's explicit decision and reconcile the affected product/field contracts. Do not alter stored progressions or silently migrate retained content in this decision Task; any approved implementation receives a separately bounded Task.
+
+**Verification:** Source-bound field inventory and representative before/after examples reviewed by the product owner. No runtime behavior is claimed by the decision Task.
+
 ## Next task boundary
 
-CURU-001 through CURU-006 and their security/data prerequisites delivered the documented application foundation, protected library, and owner-scoped freeform session aggregates. CURU-007 delivered ordinary placement and copied-progression records, atomic owner-scoped copying of current activity content/recommendations/provenance, stable block identity across session saves, library-independent rendering, restricted runtime grants, and complete recovery-manifest coverage. CURU-023 delivered in-context selection, revision-checked add/replace/move/remove actions, plan-local notes, property-preserving source replacement and library-isolated removal. CURU-024 delivered transactional move-up/down ordering for blocks and placements with boundary-safe controls and retained editor context. CURU-008 delivered optional plan-local durations, session/block allocations, complete/partial totals, and non-blocking timing feedback. CURU-025 delivered bounded durable recovery copies for stale complete-session saves and structural actions. CURU-018 delivered the phone-oriented reading surface and operator checklist. CURU-009 delivered revision-checked deep duplication of current and deliberately selected archived sessions into independent undated plans. CURU-026 delivered the reviewed reusable/occurrence field map. CURU-010 delivered independent reusable-template conversion, editing, archive/restore and conflict recovery. CURU-027 delivered revision-checked independent sessions from current or deliberately selected archived templates with occurrence fields cleared and stored snapshots copied without library refresh. CURU-011 delivered predictable current/archive library filters and in-place planning discovery. CURU-012 is now ready; no other Task is promoted.
+CURU-001 through CURU-006 and their security/data prerequisites delivered the documented application foundation, protected library, and owner-scoped freeform session aggregates. CURU-007 delivered ordinary placement and copied-progression records, atomic owner-scoped copying of current activity content/recommendations/provenance, stable block identity across session saves, library-independent rendering, restricted runtime grants, and complete recovery-manifest coverage. CURU-023 delivered in-context selection, revision-checked add/replace/move/remove actions, plan-local notes, property-preserving source replacement and library-isolated removal. CURU-024 delivered transactional move-up/down ordering for blocks and placements with boundary-safe controls and retained editor context. CURU-008 delivered optional plan-local durations, session/block allocations, complete/partial totals, and non-blocking timing feedback. CURU-025 delivered bounded durable recovery copies for stale complete-session saves and structural actions. CURU-018 delivered the phone-oriented reading surface and operator checklist. CURU-009 delivered revision-checked deep duplication of current and deliberately selected archived sessions into independent undated plans. CURU-026 delivered the reviewed reusable/occurrence field map. CURU-010 delivered independent reusable-template conversion, editing, archive/restore and conflict recovery. CURU-027 delivered revision-checked independent sessions from current or deliberately selected archived templates with occurrence fields cleared and stored snapshots copied without library refresh. CURU-011 delivered predictable current/archive library filters and in-place planning discovery. CURU-028 is ready and is the first application repair to select. CURU-029 through CURU-036 are planned follow-ups; CURU-012 remains ready for evidence preparation but is deferred until the confirmed repairs are addressed.
 
 CURU-001 records accepted product boundaries; CURU-014's accepted design contract is recorded in `doc/integration-contract.md`; CURU-026's accepted template conversion policy is recorded in `doc/template-field-policy.md`. CURU-010 and CURU-027 implement both conversion directions without reopening the field policy.
 
