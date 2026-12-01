@@ -352,33 +352,7 @@ func (h *handler) changeSessionPlacements(w http.ResponseWriter, r *http.Request
 		h.renderStatus(w, "session-form", data, http.StatusUnprocessableEntity)
 		return
 	}
-	action := session.PlacementAction{
-		Kind:          session.PlacementActionKind(r.PostForm.Get("placement_action")),
-		PlacementID:   r.PostForm.Get("placement_id"),
-		TargetBlockID: r.PostForm.Get("target_block_id"),
-		ActivityID:    r.PostForm.Get("activity_id"),
-	}
-	reorderFields := []struct {
-		field string
-		kind  session.PlacementActionKind
-	}{{"move_block_up", session.MoveBlockUpAction}, {"move_block_down", session.MoveBlockDownAction}, {"move_placement_up", session.MovePlacementUpAction}, {"move_placement_down", session.MovePlacementDownAction}}
-	actionKindSet := action.Kind != ""
-	for _, candidate := range reorderFields {
-		field, kind := candidate.field, candidate.kind
-		if id := r.PostForm.Get(field); id != "" {
-			if actionKindSet {
-				action.Kind = "multiple"
-				continue
-			}
-			actionKindSet = true
-			action.Kind = kind
-			if kind == session.MoveBlockUpAction || kind == session.MoveBlockDownAction {
-				action.BlockID = id
-			} else {
-				action.PlacementID = id
-			}
-		}
-	}
+	action := placementActionFromRequest(r)
 	item, err := h.sessions.ApplyPlacementAction(r.Context(), principal, id, revision, input, action)
 	if errors.Is(err, session.ErrInvalidInput) {
 		data.ErrorSummary = placementActionError(err) + " No session changes were saved; your entered changes remain below."

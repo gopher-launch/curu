@@ -1,7 +1,7 @@
 ---
 version: 1
 project: curu
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Curu product roadmap
@@ -12,7 +12,7 @@ This is the approved initial product baseline and task backlog for the new Curu 
 
 Chris and Chappie own product direction. The accepted baseline below incorporates the October 19 decisions, the CURU-014 authentication contract, and the reviewed CURU-026 template field policy.
 
-The November 23 operator walkthrough and subsequent disposable investigation exposed a browser activity-save defect in the delivered authoring surface. CURU-028 repaired the rendered form's create, edit, and recovery-draft submit targeting with browser regression evidence. CURU-029 repaired rejected session-placement responses so they preserve placed titles and cannot imply a destructive save. Actual MVP acceptance remains pending.
+The November 23 operator walkthrough and subsequent disposable investigation exposed a browser activity-save defect in the delivered authoring surface. CURU-028 repaired the rendered form's create, edit, and recovery-draft submit targeting with browser regression evidence. CURU-029 repaired rejected session-placement responses so they preserve placed titles and cannot imply a destructive save. CURU-030 put exact add, replace, move, and remove actions beside their saved blocks and placements. Actual MVP acceptance remains pending.
 
 Start from scratch. The old Curu prototype is an excluded thought experiment, not a compatibility target or source to mine. Reuse only the explicitly supplied library/seed reference inputs. No existing application repository needs an architectural salvage assessment.
 
@@ -69,9 +69,9 @@ Recovery drafts preserve attempted user content separately from authoritative re
 ## Delivery rules
 
 - Execute/review one bounded Task at a time. Epics and Features organize work; only Kind: task entries can be selected. A milestone captures delivery scope across parents, not permission to implement a whole range.
-- CURU-001 made CURU-014 ready. Their documentation and reviewed integration-contract baselines made CURU-002 ready; subsequent delivered dependencies made CURU-006 ready. CURU-006 delivered session aggregates and made CURU-007 ready; CURU-007 delivered plan-owned activity snapshots and made CURU-023 ready; CURU-023 delivered structural placement editing and made CURU-024 and CURU-008 ready. CURU-024 delivered safe reordering, CURU-008 delivered optional timing, CURU-025 delivered conflict recovery, and CURU-018 delivered phone reading. CURU-009 then delivered independent duplication and made CURU-026 ready. CURU-026 delivered the reviewed field policy, CURU-010 delivered template authoring, and CURU-027 delivered independent template instantiation. CURU-011 delivered predictable activity filters. CURU-028 delivered the first application repair from the confirmed operator findings; CURU-029 delivered rejected-action placement identity continuity and makes CURU-030 the next ready repair. CURU-012 remains ready for evidence preparation but is deferred behind the confirmed repair work. Promote the next eligible Task through reviewed candidate reconciliation when its concrete prerequisites and acceptance are satisfied; do not promote unresolved product choices automatically.
+- CURU-001 made CURU-014 ready. Their documentation and reviewed integration-contract baselines made CURU-002 ready; subsequent delivered dependencies made CURU-006 ready. CURU-006 delivered session aggregates and made CURU-007 ready; CURU-007 delivered plan-owned activity snapshots and made CURU-023 ready; CURU-023 delivered structural placement editing and made CURU-024 and CURU-008 ready. CURU-024 delivered safe reordering, CURU-008 delivered optional timing, CURU-025 delivered conflict recovery, and CURU-018 delivered phone reading. CURU-009 then delivered independent duplication and made CURU-026 ready. CURU-026 delivered the reviewed field policy, CURU-010 delivered template authoring, and CURU-027 delivered independent template instantiation. CURU-011 delivered predictable activity filters. CURU-028 delivered the first application repair from the confirmed operator findings, CURU-029 delivered rejected-action placement identity continuity, and CURU-030 delivered exact in-context placement actions and makes CURU-031 ready. CURU-012 remains ready for evidence preparation but is deferred behind the confirmed repair work. Promote the next eligible Task through reviewed candidate reconciliation when its concrete prerequisites and acceptance are satisfied; do not promote unresolved product choices automatically.
 - Every candidate includes relevant documentation, focused verification, and concise roadmap reconciliation. Source is the truth of implemented behavior. Preserve existing IDs; no Task is delivered solely because it appears in this document.
-- CURU-001 through CURU-018 retain their draft identities. CURU-019 through CURU-027 split broad scopes/add explicit authorization, recovery and template-boundary work. CURU-028 and CURU-029 delivered the first bounded operator repairs; CURU-030 through CURU-036 remain bounded operator follow-ups whose detailed outcomes below are authoritative.
+- CURU-001 through CURU-018 retain their draft identities. CURU-019 through CURU-027 split broad scopes/add explicit authorization, recovery and template-boundary work. CURU-028 through CURU-030 delivered the first bounded operator repairs; CURU-031 through CURU-036 remain bounded operator follow-ups whose detailed outcomes below are authoritative.
 - Product choices remain with Chris/Chappie. Design Tasks may produce explicit proposals for operator review. Do not invent approvals, fabricate human field results or silently turn a design question into code.
 - Keep later Tasks at useful planning depth. Before readiness, bound acceptance against the actual source. If a Task proves too large, revise/split it with traceable IDs rather than widening the selected scope.
 - Go/build/router/migration/library choices are routine implementation decisions within the accepted architecture. Use maintained standard tooling and document the choice; no broad platform abstraction.
@@ -436,31 +436,13 @@ CURU-009 delivered independent duplication, CURU-026 delivered the accepted temp
 
 **Verification:** Normal application checks plus source-bound evidence/report and an honest operator checklist. No live deployment, real-data reset or manufactured adverse event is required.
 
-## CURU-030 — Put placement actions next to their blocks
-
-- Kind: task
-- Status: ready
-- Priority: high
-- Parent: none
-- Depends on: none
-
-**Objective:** Address operator findings #8, #11, and #13 by making add, replace, move, and remove available where the placed activity and target block are shown, without requiring repeated travel to the bottom action panel.
-
-**Acceptance criteria:**
-
-- Each saved block exposes an in-context way to find and add an activity; each placement exposes its own replace, move, and remove controls with an unambiguous target. The action cannot silently apply to another placement or all copies of a source activity.
-- Keep the growing plan visible, preserve entered session/block/placement fields across actions and errors, and retain atomic aggregate revision checks, copied snapshots, and plan-local properties.
-- Verify keyboard and phone-width operation on a representative multi-block plan. Do not turn the editor into a stage wizard or change the independent activity library.
-
-**Verification:** Focused browser interaction and disposable database scenarios for two copies of one activity in different blocks, target selection, local removal, stale revision, and retained unsaved fields; mandatory Go suite and build.
-
 ## CURU-031 — Add an activity while creating its block
 
 - Kind: task
-- Status: planned
+- Status: ready
 - Priority: medium
 - Parent: none
-- Depends on: CURU-030
+- Depends on: none
 
 **Objective:** Remove the forced create-blocks-first step described in operator finding #8 while retaining stable block identity and plan-owned activity snapshots.
 
@@ -560,7 +542,7 @@ CURU-009 delivered independent duplication, CURU-026 delivered the accepted temp
 
 ## Next task boundary
 
-CURU-001 through CURU-006 and their security/data prerequisites delivered the documented application foundation, protected library, and owner-scoped freeform session aggregates. CURU-007 delivered ordinary placement and copied-progression records, atomic owner-scoped copying of current activity content/recommendations/provenance, stable block identity across session saves, library-independent rendering, restricted runtime grants, and complete recovery-manifest coverage. CURU-023 delivered in-context selection, revision-checked add/replace/move/remove actions, plan-local notes, property-preserving source replacement and library-isolated removal. CURU-024 delivered transactional move-up/down ordering for blocks and placements with boundary-safe controls and retained editor context. CURU-008 delivered optional plan-local durations, session/block allocations, complete/partial totals, and non-blocking timing feedback. CURU-025 delivered bounded durable recovery copies for stale complete-session saves and structural actions. CURU-018 delivered the phone-oriented reading surface and operator checklist. CURU-009 delivered revision-checked deep duplication of current and deliberately selected archived sessions into independent undated plans. CURU-026 delivered the reviewed reusable/occurrence field map. CURU-010 delivered independent reusable-template conversion, editing, archive/restore and conflict recovery. CURU-027 delivered revision-checked independent sessions from current or deliberately selected archived templates with occurrence fields cleared and stored snapshots copied without library refresh. CURU-011 delivered predictable current/archive library filters and in-place planning discovery. CURU-028 repaired browser activity submit targeting and added actual-button Chrome evidence for create, edit, recovery, fresh reads, and rejection preservation. CURU-029 preserved placed titles and complete submitted session context in rejected structural-action responses, added specific no-save feedback, and verified unchanged authoritative membership/revision for duplicate source placements. CURU-030 is the next ready application repair; CURU-031 through CURU-036 remain planned follow-ups. CURU-012 remains ready for evidence preparation but is deferred until the confirmed repairs are addressed.
+CURU-001 through CURU-006 and their security/data prerequisites delivered the documented application foundation, protected library, and owner-scoped freeform session aggregates. CURU-007 delivered ordinary placement and copied-progression records, atomic owner-scoped copying of current activity content/recommendations/provenance, stable block identity across session saves, library-independent rendering, restricted runtime grants, and complete recovery-manifest coverage. CURU-023 delivered in-context selection, revision-checked add/replace/move/remove actions, plan-local notes, property-preserving source replacement and library-isolated removal. CURU-024 delivered transactional move-up/down ordering for blocks and placements with boundary-safe controls and retained editor context. CURU-008 delivered optional plan-local durations, session/block allocations, complete/partial totals, and non-blocking timing feedback. CURU-025 delivered bounded durable recovery copies for stale complete-session saves and structural actions. CURU-018 delivered the phone-oriented reading surface and operator checklist. CURU-009 delivered revision-checked deep duplication of current and deliberately selected archived sessions into independent undated plans. CURU-026 delivered the reviewed reusable/occurrence field map. CURU-010 delivered independent reusable-template conversion, editing, archive/restore and conflict recovery. CURU-027 delivered revision-checked independent sessions from current or deliberately selected archived templates with occurrence fields cleared and stored snapshots copied without library refresh. CURU-011 delivered predictable current/archive library filters and in-place planning discovery. CURU-028 repaired browser activity submit targeting and added actual-button Chrome evidence for create, edit, recovery, fresh reads, and rejection preservation. CURU-029 preserved placed titles and complete submitted session context in rejected structural-action responses, added specific no-save feedback, and verified unchanged authoritative membership/revision for duplicate source placements. CURU-030 put shared activity discovery beside its initiating saved block or placement and gave every placement exact-ID replace, move, remove, and reorder controls while preserving the existing revision-checked transaction and submitted editor. CURU-031 is now ready; CURU-032 through CURU-036 remain planned follow-ups. CURU-012 remains ready for evidence preparation but is deferred until the confirmed repairs are addressed.
 
 CURU-001 records accepted product boundaries; CURU-014's accepted design contract is recorded in `doc/integration-contract.md`; CURU-026's accepted template conversion policy is recorded in `doc/template-field-policy.md`. CURU-010 and CURU-027 implement both conversion directions without reopening the field policy.
 

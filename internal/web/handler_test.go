@@ -624,6 +624,7 @@ func TestSessionEditorSelectsAndChangesPlacementsWithoutLosingEnteredData(t *tes
 	shown := httptest.NewRecorder()
 	handler.ServeHTTP(shown, edit)
 	for _, wanted := range []string{"Old snapshot", "Watch feet", "Evasion game", "Find an activity", "retaining plan-local notes and duration", "event.submitter", "submitter.formAction",
+		`data-picker-action="add" data-picker-target="` + blockID + `"`, `data-picker-action="replace" data-picker-target="` + placementID + `"`, `name="move_placement" value="` + placementID + `"`, `name="remove_placement" value="` + placementID + `"`,
 		`id="activity-discovery-form"`, `id="activity-phase-filter" form="activity-discovery-form"`, `id="activity-theme-filter" form="activity-discovery-form"`, `id="activity-tag-filter" form="activity-discovery-form"`,
 		`id="activity-min-duration-filter" form="activity-discovery-form"`, `data-activity-phase="Warmup"`, `data-activity-theme="Evasion"`, `data-activity-tags="ball,scan"`, `data-activity-duration="480"`,
 		"filter in place without submitting, reloading, marking plan content dirty, or participating in plan validation", "event.target.form===sessionForm", "No current activities match all active discovery criteria", "duration>=minimum"} {
@@ -632,7 +633,7 @@ func TestSessionEditorSelectsAndChangesPlacementsWithoutLosingEnteredData(t *tes
 		}
 	}
 	cookie := csrfCookie(t, handler)
-	values := "title=Unsaved+title&date=&group_context=U14&intent=Scan&revision=6&block_id=" + blockID + "&block_name=Warmup+edited&block_intent=Move&block_notes=Keep&block_observation_lens=Space&placement_id_" + blockID + "=" + placementID + "&placement_notes_" + blockID + "=Unsaved+placement+note&placement_id=" + placementID + "&activity_id=" + activityID + "&target_block_id=" + blockID + "&placement_action=replace&csrf_token=" + cookie.Value
+	values := "title=Unsaved+title&date=&group_context=U14&intent=Scan&revision=6&block_id=" + blockID + "&block_name=Warmup+edited&block_intent=Move&block_notes=Keep&block_observation_lens=Space&placement_id_" + blockID + "=" + placementID + "&placement_notes_" + blockID + "=Unsaved+placement+note&activity_id=" + activityID + "&replace_placement=" + placementID + "&csrf_token=" + cookie.Value
 	request := httptest.NewRequest(http.MethodPost, "/sessions/"+sessionID+"/placements", strings.NewReader(values))
 	request.Header.Set("Authorization", "Bearer owner")
 	request.Header.Set("Origin", "https://curu.example")
@@ -732,8 +733,8 @@ func TestSessionEditorReordersWithBoundaryControlsAndFocusedRedirect(t *testing.
 			t.Fatalf("reorder editor omitted %q: status=%d body=%q", wanted, response.Code, body)
 		}
 	}
-	if !strings.Contains(body, `name="move_block_up" value="`+blockOne+`" disabled`) || !strings.Contains(body, `name="move_block_down" value="`+blockTwo+`" disabled`) ||
-		!strings.Contains(body, `name="move_placement_up" value="`+placeOne+`" disabled`) || !strings.Contains(body, `name="move_placement_down" value="`+placeTwo+`" disabled`) {
+	if !strings.Contains(body, `name="move_block_up" value="`+blockOne+`" data-focus-id="`+blockOne+`" disabled`) || !strings.Contains(body, `name="move_block_down" value="`+blockTwo+`" data-focus-id="`+blockTwo+`" disabled`) ||
+		!strings.Contains(body, `name="move_placement_up" value="`+placeOne+`" data-focus-id="`+placeOne+`" disabled`) || !strings.Contains(body, `name="move_placement_down" value="`+placeTwo+`" data-focus-id="`+placeTwo+`" disabled`) {
 		t.Fatalf("first/last boundary controls were not disabled: %q", body)
 	}
 	cookie := csrfCookie(t, handler)
@@ -1809,12 +1810,16 @@ func (p *fakeSessionPlanner) DiscardRecoveryDraft(_ context.Context, principal a
 }
 
 func newTestHandlerWithSessions(t *testing.T, planner sessionPlanner) http.Handler {
+	return newTestHandlerWithSessionsAndLibrary(t, planner, &fakeActivityLibrary{})
+}
+
+func newTestHandlerWithSessionsAndLibrary(t *testing.T, planner sessionPlanner, library activityLibrary) http.Handler {
 	t.Helper()
 	policy, err := authorization.NewPolicy(authorization.ExternalIdentity{Issuer: "https://issuer.example/tenant", Subject: "coach-123"}, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), func() bool { return true }, fakeAuthenticator{}, policy, &fakeActivityLibrary{}, planner, BrowserConfig{PublicOrigin: "https://curu.example"})
+	handler, err := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), func() bool { return true }, fakeAuthenticator{}, policy, library, planner, BrowserConfig{PublicOrigin: "https://curu.example"})
 	if err != nil {
 		t.Fatal(err)
 	}

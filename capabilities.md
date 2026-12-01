@@ -222,6 +222,13 @@
 - Explicit outcome: placement-action validation returns its specific reason and states that no session changes were saved. Submitted session fields, block order, placement IDs, local notes, allocations, and durations remain visible for correction, while successful revision-checked, owner-scoped, placement-ID removal semantics are unchanged.
 - Transaction evidence: focused handler and actual-button Chrome checks cover two independent placements copied from the same source, missing selection, retained entered fields, unchanged fresh editor membership, and revision continuity. The pinned disposable PostgreSQL check proves an invalid placement ID rolls back the aggregate edit and retains both same-source placements and the original revision; no destructive path was found.
 
+## In-context session placement actions
+
+- Delivery: CURU-030
+- Exact local controls: every saved block exposes an adjacent activity-discovery entry point, and every placement exposes its own replace, cross-block move, remove, and reorder controls. The shared bounded discovery panel moves beside the initiating block or placement instead of duplicating the library or requiring travel to a global action panel. Submitted control names carry the exact block or placement UUID, so two snapshots copied from one activity remain independently targetable.
+- Existing safety boundary: the controls still submit the complete entered aggregate through the established owner-authorized, revision-checked transaction. Add and replacement copy current library content under the existing snapshot rules; replacement and movement retain plan-local properties; removal affects only the selected placement. Validation, missing items, stale revisions, and persistence failures retain the entered editor and cannot turn an absent target into a wildcard action.
+- Interaction evidence: focused rendering and handler checks cover exact add/replace/move/remove targets and retained submitted fields. An executable Chrome/Chromium regression operates a representative two-block plan at 390 px, opens block discovery from the keyboard, verifies the picker remains beside its block without horizontal overflow, and submits each exact action including one of two same-source placements. A separate stale-action browser check retains both same-source placements, titles, and entered fields. The existing opt-in disposable PostgreSQL scenarios cover copied-snapshot add/replace/move/remove, local-property retention, stale rollback, and same-source invalid-target isolation; no live PostgreSQL result is claimed when `CURU_TEST_DATABASE_URL` is unset.
+
 ## Optional session timing and feedback
 
 - Delivery: CURU-008

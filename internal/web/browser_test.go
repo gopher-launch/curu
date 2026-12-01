@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
+	"github.com/gopher-launch/curu/internal/activity"
 	"github.com/gopher-launch/curu/internal/session"
 )
 
@@ -225,7 +226,7 @@ func TestBrowserRejectedPlacementActionRetainsBothPlacedTitles(t *testing.T) {
 			{ID: blockOne, Name: "Arrival", Placements: []session.Placement{{ID: placeOne, SourceActivityID: "11111111-1111-4111-8111-111111111111", Title: "Shared source", LocalNotes: "First note"}}},
 			{ID: blockTwo, Name: "Warmup", Placements: []session.Placement{{ID: placeTwo, SourceActivityID: "11111111-1111-4111-8111-111111111111", Title: "Shared source", LocalNotes: "Second note"}}},
 		}},
-		placementErr: session.ValidationErrors{"placement_action": "Choose a placed activity."},
+		placementErr: session.ErrConflict,
 	}
 	application := newTestHandlerWithSessions(t, planner)
 	posted := make(chan browserRequestResult, 1)
@@ -256,7 +257,7 @@ func TestBrowserRejectedPlacementActionRetainsBothPlacedTitles(t *testing.T) {
 		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
 		chromedp.WaitVisible(`#session-form`, chromedp.ByQuery),
 		chromedp.SetValue(`#session-title`, "Entered title", chromedp.ByQuery),
-		chromedp.Click(`button[name="placement_action"][value="remove"]`, chromedp.ByQuery),
+		chromedp.Click(`button[name="remove_placement"][value="`+placeOne+`"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`p.error[role="alert"]`, chromedp.ByQuery),
 		chromedp.Text(`p.error[role="alert"]`, &errorText, chromedp.ByQuery),
 		chromedp.Value(`#session-title`, &enteredTitle, chromedp.ByQuery),
@@ -265,8 +266,8 @@ func TestBrowserRejectedPlacementActionRetainsBothPlacedTitles(t *testing.T) {
 	); err != nil {
 		t.Fatalf("reject placement action through rendered form: %v", err)
 	}
-	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusUnprocessableEntity)
-	if errorText != "Choose a placed activity. No session changes were saved; your entered changes remain below." || enteredTitle != "Entered title" || placedTitles != 2 || fallbackTitles != 0 {
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusConflict)
+	if errorText != "A newer revision exists. Your entered session, blocks, and activity notes remain below; no structural action was applied." || enteredTitle != "Entered title" || placedTitles != 2 || fallbackTitles != 0 || planner.action.Kind != session.RemovePlacementAction || planner.action.PlacementID != placeOne {
 		t.Fatalf("rejected browser state error=%q title=%q placed=%d fallback=%d", errorText, enteredTitle, placedTitles, fallbackTitles)
 	}
 
@@ -281,6 +282,116 @@ func TestBrowserRejectedPlacementActionRetainsBothPlacedTitles(t *testing.T) {
 	}
 	if revision != "7" || placedTitles != 2 {
 		t.Fatalf("fresh editor revision=%q placements=%d", revision, placedTitles)
+	}
+}
+
+func TestPhoneEditorTargetsInContextPlacementActions(t *testing.T) {
+	browserPath := findChrome(t)
+	const (
+		sessionID  = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockOne   = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+		blockTwo   = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+		placeOne   = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+		placeTwo   = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+		activityID = "11111111-1111-4111-8111-111111111111"
+	)
+	planner := &fakeSessionPlanner{item: session.Session{
+		ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Phone plan", Revision: 8,
+		Blocks: []session.Block{
+			{ID: blockOne, Name: "Arrival", Placements: []session.Placement{{ID: placeOne, SourceActivityID: activityID, Title: "Shared source", LocalNotes: "First note"}}},
+			{ID: blockTwo, Name: "Warmup", Placements: []session.Placement{{ID: placeTwo, SourceActivityID: activityID, Title: "Shared source", LocalNotes: "Second note"}}},
+		},
+	}}
+	library := &fakeActivityLibrary{items: []activity.Summary{{ID: activityID, Title: "Shared source", Summary: "Find space"}}}
+	application := newTestHandlerWithSessionsAndLibrary(t, planner, library)
+	posted := make(chan browserRequestResult, 4)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer owner")
+		if r.Method == http.MethodPost {
+			r.Header.Set("Origin", "https://curu.example")
+		}
+		capture := &browserStatusWriter{ResponseWriter: w}
+		application.ServeHTTP(capture, r)
+		if r.Method == http.MethodPost {
+			posted <- browserRequestResult{path: r.URL.Path, status: capture.status}
+		}
+	}))
+	defer server.Close()
+
+	allocatorOptions := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(browserPath), chromedp.Flag("ignore-certificate-errors", true), chromedp.WindowSize(390, 844))
+	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
+	defer cancelAllocator()
+	browser, cancelBrowser := chromedp.NewContext(allocator)
+	defer cancelBrowser()
+	ctx, cancel := context.WithTimeout(browser, 30*time.Second)
+	defer cancel()
+
+	addButton := `button[data-picker-action="add"][data-picker-target="` + blockOne + `"]`
+	var noHorizontalOverflow, pickerInBlock bool
+	if err := chromedp.Run(ctx,
+		chromedp.EmulateViewport(390, 844),
+		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
+		chromedp.WaitVisible(addButton, chromedp.ByQuery),
+		chromedp.SetValue(`#session-title`, "Entered phone title", chromedp.ByQuery),
+		chromedp.Focus(addButton, chromedp.ByQuery),
+		chromedp.KeyEvent("\r"),
+		chromedp.WaitVisible(`#activity-action-panel`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.getElementById("activity-action-panel").closest(".session-block-editor").id==="item-`+blockOne+`"`, &pickerInBlock),
+		chromedp.Evaluate(`document.documentElement.scrollWidth <= window.innerWidth`, &noHorizontalOverflow),
+		chromedp.Click(`input[name="activity_id"][value="`+activityID+`"]`, chromedp.ByQuery),
+		chromedp.Click(`#activity-action-submit`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("keyboard add from phone-width block: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusSeeOther)
+	if err := waitForBrowserQuery(ctx, "?placement=added"); err != nil {
+		t.Fatalf("wait for add navigation: %v", err)
+	}
+	if !pickerInBlock || !noHorizontalOverflow || planner.action.Kind != session.AddPlacementAction || planner.action.TargetBlockID != blockOne || planner.action.ActivityID != activityID || planner.input.Title != "Entered phone title" {
+		t.Fatalf("add context inBlock=%t noOverflow=%t action=%+v input=%+v", pickerInBlock, noHorizontalOverflow, planner.action, planner.input)
+	}
+
+	if err := chromedp.Run(ctx,
+		chromedp.WaitVisible(`button[data-picker-action="replace"][data-picker-target="`+placeTwo+`"]`, chromedp.ByQuery),
+		chromedp.SetValue(`textarea[name="placement_notes_`+blockTwo+`"]`, "Retained replacement note", chromedp.ByQuery),
+		chromedp.Click(`button[data-picker-action="replace"][data-picker-target="`+placeTwo+`"]`, chromedp.ByQuery),
+		chromedp.Click(`input[name="activity_id"][value="`+activityID+`"]`, chromedp.ByQuery),
+		chromedp.Click(`#activity-action-submit`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("replace second repeated-source placement: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusSeeOther)
+	if err := waitForBrowserQuery(ctx, "?placement=replaced"); err != nil {
+		t.Fatalf("wait for replace navigation: %v", err)
+	}
+	if planner.action.Kind != session.ReplacePlacementAction || planner.action.PlacementID != placeTwo || planner.input.Blocks[1].Placements[0].LocalNotes != "Retained replacement note" {
+		t.Fatalf("replace action/input = %+v / %+v", planner.action, planner.input)
+	}
+
+	if err := chromedp.Run(ctx,
+		chromedp.WaitVisible(`select[name="move_target_`+placeOne+`"]`, chromedp.ByQuery),
+		chromedp.SetValue(`select[name="move_target_`+placeOne+`"]`, blockTwo, chromedp.ByQuery),
+		chromedp.Click(`button[name="move_placement"][value="`+placeOne+`"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("move exact placement between blocks: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusSeeOther)
+	if err := waitForBrowserQuery(ctx, "?placement=moved"); err != nil {
+		t.Fatalf("wait for move navigation: %v", err)
+	}
+	if planner.action.Kind != session.MovePlacementAction || planner.action.PlacementID != placeOne || planner.action.TargetBlockID != blockTwo {
+		t.Fatalf("move action = %+v", planner.action)
+	}
+
+	if err := chromedp.Run(ctx,
+		chromedp.WaitVisible(`button[name="remove_placement"][value="`+placeTwo+`"]`, chromedp.ByQuery),
+		chromedp.Click(`button[name="remove_placement"][value="`+placeTwo+`"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("remove exact repeated-source placement: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusSeeOther)
+	if planner.action.Kind != session.RemovePlacementAction || planner.action.PlacementID != placeTwo {
+		t.Fatalf("remove action = %+v", planner.action)
 	}
 }
 
@@ -395,6 +506,7 @@ func TestSessionDiscoveryFiltersDoNotDirtyOrBlockPlanSave(t *testing.T) {
 	var sessionValid, discoveryValid bool
 	if err := chromedp.Run(ctx,
 		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
+		chromedp.Click(`button[data-picker-action="add"][data-picker-target="`+blockID+`"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#activity-min-duration-filter`, chromedp.ByQuery),
 		chromedp.Evaluate(`(function(){var input=document.getElementById("activity-min-duration-filter");input.value="86401";input.dispatchEvent(new Event("input",{bubbles:true}))})()`, nil),
 		chromedp.Text(`#save-state`, &saveState, chromedp.ByQuery),
@@ -640,6 +752,24 @@ func waitForBrowserHash(ctx context.Context, wanted string) error {
 	for {
 		var hash string
 		if err := chromedp.Run(ctx, chromedp.Evaluate(`window.location.hash`, &hash)); err == nil && hash == wanted {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline.C:
+			return context.DeadlineExceeded
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+}
+
+func waitForBrowserQuery(ctx context.Context, wanted string) error {
+	deadline := time.NewTimer(10 * time.Second)
+	defer deadline.Stop()
+	for {
+		var query string
+		if err := chromedp.Run(ctx, chromedp.Evaluate(`window.location.search`, &query)); err == nil && query == wanted {
 			return nil
 		}
 		select {

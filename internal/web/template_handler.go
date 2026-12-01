@@ -319,10 +319,10 @@ func (h *handler) changeTemplatePlacements(w http.ResponseWriter, r *http.Reques
 func placementActionFromRequest(r *http.Request) session.PlacementAction {
 	action := session.PlacementAction{Kind: session.PlacementActionKind(r.PostForm.Get("placement_action")), PlacementID: r.PostForm.Get("placement_id"), TargetBlockID: r.PostForm.Get("target_block_id"), ActivityID: r.PostForm.Get("activity_id")}
 	fields := []struct {
-		name  string
-		kind  session.PlacementActionKind
-		block bool
-	}{{"move_block_up", session.MoveBlockUpAction, true}, {"move_block_down", session.MoveBlockDownAction, true}, {"move_placement_up", session.MovePlacementUpAction, false}, {"move_placement_down", session.MovePlacementDownAction, false}}
+		name   string
+		kind   session.PlacementActionKind
+		target string
+	}{{"add_to_block", session.AddPlacementAction, "target"}, {"replace_placement", session.ReplacePlacementAction, "placement"}, {"move_placement", session.MovePlacementAction, "move"}, {"remove_placement", session.RemovePlacementAction, "placement"}, {"move_block_up", session.MoveBlockUpAction, "block"}, {"move_block_down", session.MoveBlockDownAction, "block"}, {"move_placement_up", session.MovePlacementUpAction, "placement"}, {"move_placement_down", session.MovePlacementDownAction, "placement"}}
 	set := action.Kind != ""
 	for _, field := range fields {
 		if id := r.PostForm.Get(field.name); id != "" {
@@ -332,9 +332,15 @@ func placementActionFromRequest(r *http.Request) session.PlacementAction {
 			}
 			set = true
 			action.Kind = field.kind
-			if field.block {
+			switch field.target {
+			case "block":
 				action.BlockID = id
-			} else {
+			case "target":
+				action.TargetBlockID = id
+			case "move":
+				action.PlacementID = id
+				action.TargetBlockID = r.PostForm.Get("move_target_" + id)
+			default:
 				action.PlacementID = id
 			}
 		}
