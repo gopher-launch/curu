@@ -659,6 +659,62 @@ func TestSessionEditorSelectsAndChangesPlacementsWithoutLosingEnteredData(t *tes
 	}
 }
 
+func TestSessionEditorAddsInitialActivityWithNewBlockAndPreservesRejection(t *testing.T) {
+	t.Parallel()
+	const (
+		sessionID  = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockID    = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+		activityID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+	)
+	planner := &fakeSessionPlanner{item: session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Plan", Revision: 3, Blocks: []session.Block{{ID: blockID, Name: "Arrival"}}}}
+	library := &fakeActivityLibrary{items: []activity.Summary{{ID: activityID, Title: "Passing game"}}}
+	handler := newTestHandlerWithSessionsAndLibrary(t, planner, library)
+
+	edit := httptest.NewRequest(http.MethodGet, "/sessions/"+sessionID+"/edit", nil)
+	edit.Header.Set("Authorization", "Bearer owner")
+	shown := httptest.NewRecorder()
+	handler.ServeHTTP(shown, edit)
+	for _, wanted := range []string{`data-picker-action="add-new"`, `"add_to_new_block"`, "Create this block with the selected activity"} {
+		if shown.Code != http.StatusOK || !strings.Contains(shown.Body.String(), wanted) {
+			t.Fatalf("editor omitted %q: status=%d body=%q", wanted, shown.Code, shown.Body.String())
+		}
+	}
+
+	cookie := csrfCookie(t, handler)
+	values := "title=Entered+plan&date=&group_context=U14&intent=Scan&revision=3" +
+		"&block_id=" + blockID + "&block_name=Arrival&block_intent=&block_notes=Saved+note&block_observation_lens=" +
+		"&block_id=&block_name=Main+game&block_intent=Decision+making&block_notes=Retain+this&block_observation_lens=Space" +
+		"&activity_id=" + activityID + "&add_to_new_block=1&csrf_token=" + cookie.Value
+	request := newOwnerMutation(t, cookie, "/sessions/"+sessionID+"/placements", values)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/sessions/"+sessionID+"/edit?placement=added" || planner.action.Kind != session.AddBlockPlacementAction || planner.action.NewBlockPosition == nil || *planner.action.NewBlockPosition != 1 || planner.action.ActivityID != activityID || planner.input.Blocks[1].Name != "Main game" {
+		t.Fatalf("combined action response=%d location=%q planner=%+v", response.Code, response.Header().Get("Location"), planner)
+	}
+
+	planner.placementErr = activity.ErrNotFound
+	request = newOwnerMutation(t, cookie, "/sessions/"+sessionID+"/placements", values)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	body := response.Body.String()
+	for _, wanted := range []string{"Main game", "Decision making", "Retain this", `value="` + activityID + `" checked`, `data-picker-action="add-new"`} {
+		if response.Code != http.StatusConflict || !strings.Contains(body, wanted) {
+			t.Fatalf("rejection omitted %q: status=%d body=%q", wanted, response.Code, body)
+		}
+	}
+
+	planner.placementErr = session.ErrConflict
+	request = newOwnerMutation(t, cookie, "/sessions/"+sessionID+"/placements", values)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	body = response.Body.String()
+	for _, wanted := range []string{"Main game", `name="recovery_action" value="add_block_placement"`, `name="recovery_activity_id" value="` + activityID + `"`, `name="recovery_new_block_position" value="1"`} {
+		if response.Code != http.StatusConflict || !strings.Contains(body, wanted) {
+			t.Fatalf("stale response omitted %q: status=%d body=%q", wanted, response.Code, body)
+		}
+	}
+}
+
 func TestRejectedPlacementActionPreservesPlacedIdentityAndSubmittedFields(t *testing.T) {
 	t.Parallel()
 	const (
@@ -1710,20 +1766,21 @@ func (l *fakeActivityLibrary) Restore(_ context.Context, principal authorization
 }
 
 type fakeSessionPlanner struct {
-	items         []session.Summary
-	item          session.Session
-	draft         session.RecoveryDraft
-	err           error
-	updateErr     error
-	archiveErr    error
-	operation, id string
-	principal     authorization.Principal
-	revision      int64
-	archived      bool
-	input         session.Input
-	action        session.PlacementAction
-	placementErr  error
-	savedSnapshot session.Session
+	items           []session.Summary
+	item            session.Session
+	draft           session.RecoveryDraft
+	err             error
+	updateErr       error
+	archiveErr      error
+	operation, id   string
+	principal       authorization.Principal
+	revision        int64
+	archived        bool
+	input           session.Input
+	action          session.PlacementAction
+	placementErr    error
+	persistCombined bool
+	savedSnapshot   session.Session
 }
 
 func (p *fakeSessionPlanner) List(_ context.Context, principal authorization.Principal, archived bool) ([]session.Summary, error) {
@@ -1787,6 +1844,12 @@ func (p *fakeSessionPlanner) ApplyPlacementAction(_ context.Context, principal a
 	p.operation, p.principal, p.id, p.revision, p.input, p.action = "placement", principal, id, revision, input, action
 	if p.placementErr != nil {
 		return p.item, p.placementErr
+	}
+	if p.persistCombined && action.Kind == session.AddBlockPlacementAction && action.NewBlockPosition != nil {
+		p.item.Title, p.item.Revision = input.Title, revision+1
+		p.item.Blocks = append([]session.Block(nil), p.item.Blocks...)
+		entered := input.Blocks[*action.NewBlockPosition]
+		p.item.Blocks = append(p.item.Blocks, session.Block{ID: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", Position: *action.NewBlockPosition, Name: entered.Name, Intent: entered.Intent, Notes: entered.Notes, ObservationLens: entered.ObservationLens, Placements: []session.Placement{{ID: "ffffffff-ffff-4fff-8fff-ffffffffffff", SourceActivityID: action.ActivityID, Title: "Passing game"}}})
 	}
 	return p.item, p.err
 }

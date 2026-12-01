@@ -151,6 +151,7 @@ type PlacementActionKind string
 
 const (
 	AddPlacementAction      PlacementActionKind = "add"
+	AddBlockPlacementAction PlacementActionKind = "add_block_placement"
 	ReplacePlacementAction  PlacementActionKind = "replace"
 	MovePlacementAction     PlacementActionKind = "move"
 	RemovePlacementAction   PlacementActionKind = "remove"
@@ -164,6 +165,7 @@ type PlacementAction struct {
 	Kind                                PlacementActionKind
 	BlockID, PlacementID, TargetBlockID string
 	ActivityID                          string
+	NewBlockPosition                    *int
 }
 
 // RecoveryDraft is a durable, owner-scoped copy of a conflicting editor.
@@ -261,6 +263,10 @@ func normalizeRecoveryAction(action PlacementAction) (PlacementAction, error) {
 	case AddPlacementAction:
 		if action.TargetBlockID == "" || action.ActivityID == "" {
 			return PlacementAction{}, ValidationErrors{"recovery_action": "The attempted add action is incomplete."}
+		}
+	case AddBlockPlacementAction:
+		if action.NewBlockPosition == nil || *action.NewBlockPosition < 0 || *action.NewBlockPosition >= MaxBlocks || action.ActivityID == "" {
+			return PlacementAction{}, ValidationErrors{"recovery_action": "The attempted block and activity action is incomplete."}
 		}
 	case ReplacePlacementAction:
 		if action.PlacementID == "" || action.ActivityID == "" {
@@ -583,6 +589,13 @@ func (p *Planner) ApplyPlacementAction(ctx context.Context, principal authorizat
 		}
 		if action.ActivityID, _ = normalize(action.ActivityID); action.ActivityID == "" {
 			return Session{}, ValidationErrors{"placement_action": "Choose an activity."}
+		}
+	case AddBlockPlacementAction:
+		if action.NewBlockPosition == nil || *action.NewBlockPosition < 0 || *action.NewBlockPosition >= len(input.Blocks) || input.Blocks[*action.NewBlockPosition].ID != "" {
+			return Session{}, ValidationErrors{"placement_action": "Choose the new block that should receive the activity."}
+		}
+		if action.ActivityID, _ = normalize(action.ActivityID); action.ActivityID == "" {
+			return Session{}, ValidationErrors{"placement_action": "Choose an activity for the new block."}
 		}
 	case ReplacePlacementAction:
 		if action.PlacementID, _ = normalize(action.PlacementID); action.PlacementID == "" {

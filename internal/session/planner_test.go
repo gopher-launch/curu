@@ -199,6 +199,48 @@ func TestPlacementActionsValidateAndPreserveSubmittedAggregate(t *testing.T) {
 	}
 }
 
+func TestAddBlockPlacementActionTargetsOnlyANewSubmittedBlock(t *testing.T) {
+	store := &fakeStore{item: Session{ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}}
+	planner := testPlanner(t, store)
+	position := 1
+	input := Input{Title: "Entered plan", Blocks: []BlockInput{
+		{ID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", Name: "Saved block"},
+		{Name: " New activity block ", Notes: " Retained attempt "},
+	}}
+	action := PlacementAction{Kind: AddBlockPlacementAction, ActivityID: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", NewBlockPosition: &position}
+	if _, err := planner.ApplyPlacementAction(context.Background(), owner, store.item.ID, 4, input, action); err != nil {
+		t.Fatalf("ApplyPlacementAction() error = %v", err)
+	}
+	if store.action.NewBlockPosition == nil || *store.action.NewBlockPosition != 1 || store.input.Blocks[1].Name != "New activity block" || store.input.Blocks[1].Notes != "Retained attempt" {
+		t.Fatalf("stored action/input = %+v / %+v", store.action, store.input)
+	}
+	for _, invalid := range []PlacementAction{
+		{Kind: AddBlockPlacementAction, ActivityID: action.ActivityID},
+		{Kind: AddBlockPlacementAction, ActivityID: action.ActivityID, NewBlockPosition: intPointerForPlannerTest(0)},
+		{Kind: AddBlockPlacementAction, NewBlockPosition: &position},
+		{Kind: AddBlockPlacementAction, ActivityID: action.ActivityID, NewBlockPosition: intPointerForPlannerTest(2)},
+	} {
+		if _, err := planner.ApplyPlacementAction(context.Background(), owner, store.item.ID, 4, input, invalid); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("action %+v error = %v, want invalid input", invalid, err)
+		}
+	}
+}
+
+func TestRecoveryDraftRetainsCombinedBlockAndActivityAttempt(t *testing.T) {
+	store := &fakeStore{}
+	planner := testPlanner(t, store)
+	position := 1
+	snapshot := Session{ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", OwnerID: ownerID, Revision: 3, Title: "Current", Blocks: []Block{{ID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", Name: "Arrival"}}}
+	input := Input{Title: "Entered", Blocks: []BlockInput{{ID: snapshot.Blocks[0].ID, Name: "Arrival edited"}, {Name: "Main game", Notes: "Keep this"}}}
+	action := PlacementAction{Kind: AddBlockPlacementAction, ActivityID: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", NewBlockPosition: &position}
+	draft, err := planner.SaveRecoveryDraft(context.Background(), owner, snapshot.ID, snapshot.Revision, snapshot, input, action, false)
+	if err != nil || draft.Action.NewBlockPosition == nil || *draft.Action.NewBlockPosition != 1 || draft.Action.ActivityID != action.ActivityID || len(draft.Plan.Blocks) != 2 || draft.Plan.Blocks[1].Name != "Main game" || draft.Plan.Blocks[1].Notes != "Keep this" {
+		t.Fatalf("SaveRecoveryDraft() = %+v, error = %v", draft, err)
+	}
+}
+
+func intPointerForPlannerTest(value int) *int { return &value }
+
 func TestArchivedConflictIsAStaleConflict(t *testing.T) {
 	if !errors.Is(ErrArchivedConflict, ErrConflict) {
 		t.Fatal("ErrArchivedConflict does not preserve the stale-conflict classification")

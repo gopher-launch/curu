@@ -406,6 +406,54 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create replacement source: %v", err)
 	}
+	// A newly entered block and its initial snapshot are created in one
+	// revision-checked transaction. Missing, archived, and stale sources leave
+	// neither the attempted block nor a placement behind.
+	combinedSession, err := sessions.Create(ctx, ownerID, session.Input{Title: "Combined block plan", Blocks: []session.BlockInput{{Name: "Arrival"}}})
+	if err != nil {
+		t.Fatalf("create combined-block session: %v", err)
+	}
+	newBlockPosition := 1
+	combinedInput := session.Input{Title: "Combined block plan edited", Blocks: []session.BlockInput{
+		{ID: combinedSession.Blocks[0].ID, Name: "Arrival edited", Notes: "Retained existing block"},
+		{Name: "Main game", Intent: "Decision making", Notes: "Retained new block input"},
+	}}
+	combinedSession, err = sessions.ApplyPlacementAction(ctx, ownerID, combinedSession.ID, combinedSession.Revision, combinedInput, session.PlacementAction{Kind: session.AddBlockPlacementAction, ActivityID: replacementSource.ID, NewBlockPosition: &newBlockPosition})
+	if err != nil || combinedSession.Revision != 2 || len(combinedSession.Blocks) != 2 || combinedSession.Blocks[1].ID == "" || combinedSession.Blocks[1].Name != "Main game" || len(combinedSession.Blocks[1].Placements) != 1 || combinedSession.Blocks[1].Placements[0].SourceActivityID != replacementSource.ID {
+		t.Fatalf("combined block and placement = %+v, error = %v", combinedSession, err)
+	}
+	rollbackRevision := combinedSession.Revision
+	rollbackInput := sessionInputForTest(combinedSession)
+	rollbackInput.Title = "Must roll back"
+	rollbackInput.Blocks = append(rollbackInput.Blocks, session.BlockInput{Name: "Must not remain"})
+	rollbackPosition := len(rollbackInput.Blocks) - 1
+	missingActivityID := "77777777-7777-4777-8777-777777777777"
+	if _, err := sessions.ApplyPlacementAction(ctx, ownerID, combinedSession.ID, rollbackRevision, rollbackInput, session.PlacementAction{Kind: session.AddBlockPlacementAction, ActivityID: missingActivityID, NewBlockPosition: &rollbackPosition}); !errors.Is(err, activity.ErrNotFound) {
+		t.Fatalf("missing-source combined action error = %v, want activity not found", err)
+	}
+	archivedSource, err := repository.Create(ctx, ownerID, activity.Input{Title: "Archived source", Tags: []string{}})
+	if err != nil {
+		t.Fatalf("create archived combined source: %v", err)
+	}
+	if _, err = repository.Archive(ctx, ownerID, archivedSource.ID, archivedSource.Revision); err != nil {
+		t.Fatalf("archive combined source: %v", err)
+	}
+	if _, err := sessions.ApplyPlacementAction(ctx, ownerID, combinedSession.ID, rollbackRevision, rollbackInput, session.PlacementAction{Kind: session.AddBlockPlacementAction, ActivityID: archivedSource.ID, NewBlockPosition: &rollbackPosition}); !errors.Is(err, activity.ErrNotFound) {
+		t.Fatalf("archived-source combined action error = %v, want activity not found", err)
+	}
+	if _, err := sessions.ApplyPlacementAction(ctx, ownerID, combinedSession.ID, rollbackRevision-1, rollbackInput, session.PlacementAction{Kind: session.AddBlockPlacementAction, ActivityID: replacementSource.ID, NewBlockPosition: &rollbackPosition}); !errors.Is(err, session.ErrConflict) {
+		t.Fatalf("stale combined action error = %v, want conflict", err)
+	}
+	combinedTruth, err := sessions.Find(ctx, ownerID, combinedSession.ID, false)
+	if err != nil || combinedTruth.Revision != rollbackRevision || combinedTruth.Title != combinedSession.Title || len(combinedTruth.Blocks) != 2 || len(combinedTruth.Blocks[1].Placements) != 1 {
+		t.Fatalf("combined truth after rollbacks = %+v, error = %v", combinedTruth, err)
+	}
+	if err := admin.Exec("DELETE FROM curu.sessions WHERE id = ?", combinedSession.ID).Error; err != nil {
+		t.Fatalf("remove combined-block fixture: %v", err)
+	}
+	if err := admin.Exec("DELETE FROM curu.activities WHERE id = ?", archivedSource.ID).Error; err != nil {
+		t.Fatalf("remove archived combined source fixture: %v", err)
+	}
 	actionSession, err := sessions.Create(ctx, ownerID, session.Input{Title: "Action plan", Blocks: []session.BlockInput{{Name: "Arrival"}, {Name: "Warmup"}}})
 	if err != nil {
 		t.Fatalf("create action session: %v", err)

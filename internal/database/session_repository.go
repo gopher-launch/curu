@@ -527,12 +527,27 @@ func (r *SessionRepository) AddPlacement(ctx context.Context, owner, sessionID, 
 
 func (r *SessionRepository) ApplyPlacementAction(ctx context.Context, owner, sessionID string, revision int64, input session.Input, action session.PlacementAction) (session.Session, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if action.Kind == session.AddBlockPlacementAction && (action.NewBlockPosition == nil || *action.NewBlockPosition < 0 || *action.NewBlockPosition >= len(input.Blocks) || input.Blocks[*action.NewBlockPosition].ID != "") {
+			return session.ValidationErrors{"placement_action": "Choose the new block that should receive the activity."}
+		}
 		if err := updateSessionAggregate(tx, r.kind, owner, sessionID, revision, input); err != nil {
 			return err
 		}
 		switch action.Kind {
 		case session.AddPlacementAction:
 			return insertPlacementSnapshot(tx, owner, sessionID, action.TargetBlockID, action.ActivityID)
+		case session.AddBlockPlacementAction:
+			if action.NewBlockPosition == nil {
+				return session.ValidationErrors{"placement_action": "Choose the new block that should receive the activity."}
+			}
+			var blockID string
+			if err := tx.Raw(`SELECT id FROM curu.session_blocks WHERE session_id=? AND position=?`, sessionID, *action.NewBlockPosition).Scan(&blockID).Error; err != nil {
+				return fmt.Errorf("resolve new placement block: %w", err)
+			}
+			if blockID == "" {
+				return session.ErrNotFound
+			}
+			return insertPlacementSnapshot(tx, owner, sessionID, blockID, action.ActivityID)
 		case session.ReplacePlacementAction:
 			return replacePlacementSnapshot(tx, owner, sessionID, action.PlacementID, action.ActivityID)
 		case session.MovePlacementAction:

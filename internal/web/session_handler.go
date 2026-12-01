@@ -68,18 +68,19 @@ type sessionBlockFormView struct {
 }
 type sessionFormData struct {
 	pageData
-	Heading, Action, SaveLabel, Status, ErrorSummary, ID, Title, Date, GroupContext, Intent, Revision                 string
-	Allocation, Timing                                                                                                string
-	TimingComplete                                                                                                    bool
-	TimingWarnings                                                                                                    []string
-	Conflict                                                                                                          bool
-	RecoveryArchived                                                                                                  bool
-	CurrentURL                                                                                                        string
-	RecoverySnapshot, RecoveryAction, RecoveryBlockID, RecoveryPlacementID, RecoveryTargetBlockID, RecoveryActivityID string
-	Blocks                                                                                                            []sessionBlockFormView
-	Activities                                                                                                        []activitySummaryView
-	Template                                                                                                          bool
-	BasePath                                                                                                          string
+	Heading, Action, SaveLabel, Status, ErrorSummary, ID, Title, Date, GroupContext, Intent, Revision                                           string
+	Allocation, Timing                                                                                                                          string
+	TimingComplete                                                                                                                              bool
+	TimingWarnings                                                                                                                              []string
+	Conflict                                                                                                                                    bool
+	RecoveryArchived                                                                                                                            bool
+	CurrentURL                                                                                                                                  string
+	RecoverySnapshot, RecoveryAction, RecoveryBlockID, RecoveryPlacementID, RecoveryTargetBlockID, RecoveryActivityID, RecoveryNewBlockPosition string
+	SelectedActivityID                                                                                                                          string
+	Blocks                                                                                                                                      []sessionBlockFormView
+	Activities                                                                                                                                  []activitySummaryView
+	Template                                                                                                                                    bool
+	BasePath                                                                                                                                    string
 }
 
 type sessionRecoveryDraftListData struct {
@@ -353,6 +354,7 @@ func (h *handler) changeSessionPlacements(w http.ResponseWriter, r *http.Request
 		return
 	}
 	action := placementActionFromRequest(r)
+	data.SelectedActivityID = action.ActivityID
 	item, err := h.sessions.ApplyPlacementAction(r.Context(), principal, id, revision, input, action)
 	if errors.Is(err, session.ErrInvalidInput) {
 		data.ErrorSummary = placementActionError(err) + " No session changes were saved; your entered changes remain below."
@@ -389,7 +391,7 @@ func (h *handler) changeSessionPlacements(w http.ResponseWriter, r *http.Request
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	result := map[session.PlacementActionKind]string{
-		session.AddPlacementAction: "added", session.ReplacePlacementAction: "replaced",
+		session.AddPlacementAction: "added", session.AddBlockPlacementAction: "added", session.ReplacePlacementAction: "replaced",
 		session.MovePlacementAction: "moved", session.RemovePlacementAction: "removed",
 		session.MoveBlockUpAction: "reordered", session.MoveBlockDownAction: "reordered",
 		session.MovePlacementUpAction: "reordered", session.MovePlacementDownAction: "reordered",
@@ -619,10 +621,17 @@ func setRecoveryAction(data *sessionFormData, action session.PlacementAction) {
 	data.RecoveryPlacementID = action.PlacementID
 	data.RecoveryTargetBlockID = action.TargetBlockID
 	data.RecoveryActivityID = action.ActivityID
+	if action.NewBlockPosition != nil {
+		data.RecoveryNewBlockPosition = strconv.Itoa(*action.NewBlockPosition)
+	}
 }
 
 func recoveryActionFromForm(r *http.Request) session.PlacementAction {
-	return session.PlacementAction{Kind: session.PlacementActionKind(r.PostForm.Get("recovery_action")), BlockID: r.PostForm.Get("recovery_block_id"), PlacementID: r.PostForm.Get("recovery_placement_id"), TargetBlockID: r.PostForm.Get("recovery_target_block_id"), ActivityID: r.PostForm.Get("recovery_activity_id")}
+	action := session.PlacementAction{Kind: session.PlacementActionKind(r.PostForm.Get("recovery_action")), BlockID: r.PostForm.Get("recovery_block_id"), PlacementID: r.PostForm.Get("recovery_placement_id"), TargetBlockID: r.PostForm.Get("recovery_target_block_id"), ActivityID: r.PostForm.Get("recovery_activity_id")}
+	if position, err := strconv.Atoi(r.PostForm.Get("recovery_new_block_position")); err == nil {
+		action.NewBlockPosition = &position
+	}
+	return action
 }
 
 func (h *handler) saveSessionRecoveryDraft(w http.ResponseWriter, r *http.Request) {
@@ -756,6 +765,11 @@ func describeRecoveryAction(draft session.RecoveryDraft) string {
 	switch action.Kind {
 	case session.AddPlacementAction:
 		return "add of library activity " + action.ActivityID + " to " + blockName
+	case session.AddBlockPlacementAction:
+		if action.NewBlockPosition != nil && *action.NewBlockPosition >= 0 && *action.NewBlockPosition < len(draft.Plan.Blocks) {
+			blockName = draft.Plan.Blocks[*action.NewBlockPosition].Name
+		}
+		return "creation of " + blockName + " with library activity " + action.ActivityID
 	case session.ReplacePlacementAction:
 		return "replacement of " + placementTitle + " with library activity " + action.ActivityID
 	case session.MovePlacementAction:

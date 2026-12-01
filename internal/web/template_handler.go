@@ -283,6 +283,11 @@ func (h *handler) changeTemplatePlacements(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	action := placementActionFromRequest(r)
+	if action.Kind == session.AddBlockPlacementAction {
+		data.ErrorSummary = "Save a new reusable block before adding an activity to it."
+		h.renderStatus(w, "session-form", data, http.StatusUnprocessableEntity)
+		return
+	}
 	item, err := h.sessionTemplates.ApplyPlacementAction(r.Context(), principal, id, revision, input, action)
 	if errors.Is(err, session.ErrInvalidInput) {
 		data.ErrorSummary = "Choose a valid action. Your entered template remains below."
@@ -322,7 +327,7 @@ func placementActionFromRequest(r *http.Request) session.PlacementAction {
 		name   string
 		kind   session.PlacementActionKind
 		target string
-	}{{"add_to_block", session.AddPlacementAction, "target"}, {"replace_placement", session.ReplacePlacementAction, "placement"}, {"move_placement", session.MovePlacementAction, "move"}, {"remove_placement", session.RemovePlacementAction, "placement"}, {"move_block_up", session.MoveBlockUpAction, "block"}, {"move_block_down", session.MoveBlockDownAction, "block"}, {"move_placement_up", session.MovePlacementUpAction, "placement"}, {"move_placement_down", session.MovePlacementDownAction, "placement"}}
+	}{{"add_to_block", session.AddPlacementAction, "target"}, {"add_to_new_block", session.AddBlockPlacementAction, "new-block"}, {"replace_placement", session.ReplacePlacementAction, "placement"}, {"move_placement", session.MovePlacementAction, "move"}, {"remove_placement", session.RemovePlacementAction, "placement"}, {"move_block_up", session.MoveBlockUpAction, "block"}, {"move_block_down", session.MoveBlockDownAction, "block"}, {"move_placement_up", session.MovePlacementUpAction, "placement"}, {"move_placement_down", session.MovePlacementDownAction, "placement"}}
 	set := action.Kind != ""
 	for _, field := range fields {
 		if id := r.PostForm.Get(field.name); id != "" {
@@ -340,6 +345,10 @@ func placementActionFromRequest(r *http.Request) session.PlacementAction {
 			case "move":
 				action.PlacementID = id
 				action.TargetBlockID = r.PostForm.Get("move_target_" + id)
+			case "new-block":
+				if position, err := strconv.Atoi(id); err == nil {
+					action.NewBlockPosition = &position
+				}
 			default:
 				action.PlacementID = id
 			}

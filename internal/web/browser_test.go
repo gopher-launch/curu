@@ -26,6 +26,63 @@ type browserStatusWriter struct {
 	status int
 }
 
+func TestBrowserCreatesBlockWithInitialActivity(t *testing.T) {
+	browserPath := findChrome(t)
+	const (
+		sessionID  = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockID    = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+		activityID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+	)
+	planner := &fakeSessionPlanner{persistCombined: true, item: session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Plan", Revision: 4, Blocks: []session.Block{{ID: blockID, Name: "Arrival"}}}}
+	library := &fakeActivityLibrary{items: []activity.Summary{{ID: activityID, Title: "Passing game"}}}
+	application := newTestHandlerWithSessionsAndLibrary(t, planner, library)
+	posted := make(chan browserRequestResult, 1)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer owner")
+		if r.Method == http.MethodPost {
+			r.Header.Set("Origin", "https://curu.example")
+		}
+		capture := &browserStatusWriter{ResponseWriter: w}
+		application.ServeHTTP(capture, r)
+		if r.Method == http.MethodPost {
+			posted <- browserRequestResult{path: r.URL.Path, status: capture.status}
+		}
+	}))
+	defer server.Close()
+
+	allocatorOptions := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(browserPath), chromedp.Flag("ignore-certificate-errors", true))
+	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
+	defer cancelAllocator()
+	browser, cancelBrowser := chromedp.NewContext(allocator)
+	defer cancelBrowser()
+	ctx, cancel := context.WithTimeout(browser, 30*time.Second)
+	defer cancel()
+
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
+		chromedp.Click(`#add-block`, chromedp.ByQuery),
+		chromedp.SetValue(`.session-block-editor:last-child input[name="block_name"]`, "Main game", chromedp.ByQuery),
+		chromedp.SetValue(`.session-block-editor:last-child textarea[name="block_notes"]`, "Retained note", chromedp.ByQuery),
+		chromedp.Click(`.session-block-editor:last-child button[data-picker-action="add-new"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`#activity-action-panel`, chromedp.ByQuery),
+		chromedp.Click(`input[name="activity_id"][value="`+activityID+`"]`, chromedp.ByQuery),
+		chromedp.Click(`#activity-action-submit`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("create block with initial activity through rendered editor: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusSeeOther)
+	if err := waitForBrowserQuery(ctx, "?placement=added"); err != nil {
+		t.Fatalf("wait for combined action navigation: %v", err)
+	}
+	var pageText string
+	if err := chromedp.Run(ctx, chromedp.Text(`body`, &pageText, chromedp.ByQuery)); err != nil {
+		t.Fatalf("read combined action result: %v", err)
+	}
+	if planner.action.Kind != session.AddBlockPlacementAction || planner.action.NewBlockPosition == nil || *planner.action.NewBlockPosition != 1 || planner.input.Blocks[1].Name != "Main game" || planner.input.Blocks[1].Notes != "Retained note" || !strings.Contains(pageText, "Main game") || !strings.Contains(pageText, "Passing game") || !strings.Contains(pageText, "Activity added and session changes saved.") {
+		t.Fatalf("combined action=%+v input=%+v page=%q", planner.action, planner.input, pageText)
+	}
+}
+
 func (w *browserStatusWriter) WriteHeader(status int) {
 	if w.status != 0 {
 		return
