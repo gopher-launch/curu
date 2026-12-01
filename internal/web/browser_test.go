@@ -86,15 +86,16 @@ func TestBrowserCreatesBlockWithInitialActivity(t *testing.T) {
 func TestBrowserRetainsUnavailableInitialActivityForRecovery(t *testing.T) {
 	browserPath := findChrome(t)
 	const (
-		sessionID  = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-		blockID    = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
-		activityID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+		sessionID     = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockID       = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+		activityID    = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+		replacementID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 	)
 	planner := &fakeSessionPlanner{
 		item:         session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Plan", Revision: 4, Blocks: []session.Block{{ID: blockID, Name: "Arrival"}}},
 		placementErr: activity.ErrNotFound,
 	}
-	library := &fakeActivityLibrary{items: []activity.Summary{{ID: activityID, Title: "Passing game"}}}
+	library := &fakeActivityLibrary{items: []activity.Summary{{ID: activityID, Title: "Passing game"}, {ID: replacementID, Title: "Replacement game"}}}
 	application := newTestHandlerWithSessionsAndLibrary(t, planner, library)
 	posted := make(chan browserRequestResult, 2)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +103,7 @@ func TestBrowserRetainsUnavailableInitialActivityForRecovery(t *testing.T) {
 		if r.Method == http.MethodPost {
 			r.Header.Set("Origin", "https://curu.example")
 			if r.URL.Path == "/sessions/"+sessionID+"/placements" {
-				library.items = nil
+				library.items = []activity.Summary{{ID: replacementID, Title: "Replacement game"}}
 			}
 		}
 		capture := &browserStatusWriter{ResponseWriter: w}
@@ -160,6 +161,32 @@ func TestBrowserRetainsUnavailableInitialActivityForRecovery(t *testing.T) {
 	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/recovery-draft", http.StatusSeeOther)
 	if planner.operation != "save-session-draft" || planner.action.Kind != session.AddBlockPlacementAction || planner.action.ActivityID != activityID || planner.action.NewBlockPosition == nil || *planner.action.NewBlockPosition != 1 || planner.input.Blocks[1].Name != "Main game" {
 		t.Fatalf("recovery action/input = %+v / %+v", planner.action, planner.input)
+	}
+	if err := waitForBrowserQuery(ctx, "?saved=1"); err != nil {
+		t.Fatalf("wait for recovery-copy navigation: %v", err)
+	}
+
+	// Recreate the rejected edit and choose a still-current replacement. The
+	// rerendered picker is no longer nested inside the target block, so its
+	// preserved position must not be replaced with an invalid sentinel.
+	library.items = []activity.Summary{{ID: activityID, Title: "Passing game"}, {ID: replacementID, Title: "Replacement game"}}
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
+		chromedp.Click(`#add-block`, chromedp.ByQuery),
+		chromedp.SetValue(`.session-block-editor:last-child input[name="block_name"]`, "Retry block", chromedp.ByQuery),
+		chromedp.Click(`.session-block-editor:last-child button[data-picker-action="add-new"]`, chromedp.ByQuery),
+		chromedp.Click(`input[name="activity_id"][value="`+activityID+`"]`, chromedp.ByQuery),
+		chromedp.Click(`#activity-action-submit`, chromedp.ByQuery),
+		chromedp.WaitVisible(`#activity-action-panel .warning`, chromedp.ByQuery),
+		chromedp.Click(`input[name="activity_id"][value="`+replacementID+`"]`, chromedp.ByQuery),
+		chromedp.Click(`#activity-action-submit`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("retry unavailable combined attempt with current activity: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusConflict)
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusConflict)
+	if planner.action.ActivityID != replacementID || planner.action.NewBlockPosition == nil || *planner.action.NewBlockPosition != 1 {
+		t.Fatalf("replacement retry action = %+v", planner.action)
 	}
 }
 
