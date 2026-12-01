@@ -420,7 +420,7 @@ CURU-009 delivered independent duplication, CURU-026 delivered the accepted temp
 ## CURU-012 — Prepare MVP acceptance evidence and the operator field walkthrough
 
 - Kind: task
-- Status: ready
+- Status: planned
 - Priority: high
 - Parent: none
 - Depends on: none
