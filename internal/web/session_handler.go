@@ -77,6 +77,7 @@ type sessionFormData struct {
 	CurrentURL                                                                                                                                  string
 	RecoverySnapshot, RecoveryAction, RecoveryBlockID, RecoveryPlacementID, RecoveryTargetBlockID, RecoveryActivityID, RecoveryNewBlockPosition string
 	SelectedActivityID                                                                                                                          string
+	AttemptedActivityUnavailable                                                                                                                bool
 	Blocks                                                                                                                                      []sessionBlockFormView
 	Activities                                                                                                                                  []activitySummaryView
 	Template                                                                                                                                    bool
@@ -378,6 +379,19 @@ func (h *handler) changeSessionPlacements(w http.ResponseWriter, r *http.Request
 	}
 	if errors.Is(err, session.ErrNotFound) || errors.Is(err, activity.ErrNotFound) {
 		data.ErrorSummary = "The selected activity or plan item is no longer available. Your entered changes remain below."
+		if errors.Is(err, activity.ErrNotFound) && action.Kind == session.AddBlockPlacementAction && action.ActivityID != "" {
+			available := data.Activities[:0]
+			for _, candidate := range data.Activities {
+				if candidate.ID != action.ActivityID {
+					available = append(available, candidate)
+				}
+			}
+			data.Activities = available
+			data.Conflict = true
+			data.CurrentURL = "/sessions/" + id + "/edit"
+			data.AttemptedActivityUnavailable = true
+			setRecoveryAction(&data, action)
+		}
 		h.renderStatus(w, "session-form", data, http.StatusConflict)
 		return
 	}

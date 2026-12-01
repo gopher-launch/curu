@@ -83,6 +83,86 @@ func TestBrowserCreatesBlockWithInitialActivity(t *testing.T) {
 	}
 }
 
+func TestBrowserRetainsUnavailableInitialActivityForRecovery(t *testing.T) {
+	browserPath := findChrome(t)
+	const (
+		sessionID  = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockID    = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+		activityID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+	)
+	planner := &fakeSessionPlanner{
+		item:         session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Plan", Revision: 4, Blocks: []session.Block{{ID: blockID, Name: "Arrival"}}},
+		placementErr: activity.ErrNotFound,
+	}
+	library := &fakeActivityLibrary{items: []activity.Summary{{ID: activityID, Title: "Passing game"}}}
+	application := newTestHandlerWithSessionsAndLibrary(t, planner, library)
+	posted := make(chan browserRequestResult, 2)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer owner")
+		if r.Method == http.MethodPost {
+			r.Header.Set("Origin", "https://curu.example")
+			if r.URL.Path == "/sessions/"+sessionID+"/placements" {
+				library.items = nil
+			}
+		}
+		capture := &browserStatusWriter{ResponseWriter: w}
+		application.ServeHTTP(capture, r)
+		if r.Method == http.MethodPost {
+			posted <- browserRequestResult{path: r.URL.Path, status: capture.status}
+		}
+	}))
+	defer server.Close()
+
+	allocatorOptions := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(browserPath), chromedp.Flag("ignore-certificate-errors", true))
+	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
+	defer cancelAllocator()
+	browser, cancelBrowser := chromedp.NewContext(allocator)
+	defer cancelBrowser()
+	ctx, cancel := context.WithTimeout(browser, 30*time.Second)
+	defer cancel()
+
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
+		chromedp.Click(`#add-block`, chromedp.ByQuery),
+		chromedp.SetValue(`.session-block-editor:last-child input[name="block_name"]`, "Main game", chromedp.ByQuery),
+		chromedp.SetValue(`.session-block-editor:last-child textarea[name="block_notes"]`, "Retained unavailable attempt", chromedp.ByQuery),
+		chromedp.Click(`.session-block-editor:last-child button[data-picker-action="add-new"]`, chromedp.ByQuery),
+		chromedp.Click(`input[name="activity_id"][value="`+activityID+`"]`, chromedp.ByQuery),
+		chromedp.Click(`#activity-action-submit`, chromedp.ByQuery),
+		chromedp.WaitVisible(`#activity-action-panel .warning`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("submit unavailable initial activity through rendered editor: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusConflict)
+
+	var blockName, blockNotes, recoveryAction, recoveryActivity, recoveryPosition, warning, retryActionName, retryActionValue string
+	if err := chromedp.Run(ctx,
+		chromedp.Value(`.session-block-editor:last-child input[name="block_name"]`, &blockName, chromedp.ByQuery),
+		chromedp.Value(`.session-block-editor:last-child textarea[name="block_notes"]`, &blockNotes, chromedp.ByQuery),
+		chromedp.Value(`input[name="recovery_action"]`, &recoveryAction, chromedp.ByQuery),
+		chromedp.Value(`input[name="recovery_activity_id"]`, &recoveryActivity, chromedp.ByQuery),
+		chromedp.Value(`input[name="recovery_new_block_position"]`, &recoveryPosition, chromedp.ByQuery),
+		chromedp.Text(`#activity-action-panel .warning`, &warning, chromedp.ByQuery),
+		chromedp.AttributeValue(`#activity-action-submit`, "name", &retryActionName, nil, chromedp.ByQuery),
+		chromedp.AttributeValue(`#activity-action-submit`, "value", &retryActionValue, nil, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("inspect unavailable combined attempt: %v", err)
+	}
+	if blockName != "Main game" || blockNotes != "Retained unavailable attempt" || recoveryAction != string(session.AddBlockPlacementAction) || recoveryActivity != activityID || recoveryPosition != "1" || retryActionName != "add_to_new_block" || retryActionValue != "1" || !strings.Contains(warning, activityID) {
+		t.Fatalf("retained block=%q notes=%q action=%q activity=%q position=%q retry=%q/%q warning=%q", blockName, blockNotes, recoveryAction, recoveryActivity, recoveryPosition, retryActionName, retryActionValue, warning)
+	}
+
+	if err := chromedp.Run(ctx,
+		chromedp.Click(`button[formaction="/sessions/`+sessionID+`/recovery-draft"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("save unavailable combined attempt as recovery copy: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/recovery-draft", http.StatusSeeOther)
+	if planner.operation != "save-session-draft" || planner.action.Kind != session.AddBlockPlacementAction || planner.action.ActivityID != activityID || planner.action.NewBlockPosition == nil || *planner.action.NewBlockPosition != 1 || planner.input.Blocks[1].Name != "Main game" {
+		t.Fatalf("recovery action/input = %+v / %+v", planner.action, planner.input)
+	}
+}
+
 func (w *browserStatusWriter) WriteHeader(status int) {
 	if w.status != 0 {
 		return

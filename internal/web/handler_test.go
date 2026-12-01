@@ -693,14 +693,18 @@ func TestSessionEditorAddsInitialActivityWithNewBlockAndPreservesRejection(t *te
 	}
 
 	planner.placementErr = activity.ErrNotFound
+	library.items = nil
 	request = newOwnerMutation(t, cookie, "/sessions/"+sessionID+"/placements", values)
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	body := response.Body.String()
-	for _, wanted := range []string{"Main game", "Decision making", "Retain this", `value="` + activityID + `" checked`, `data-picker-action="add-new"`} {
+	for _, wanted := range []string{"Main game", "Decision making", "Retain this", "attempted activity", activityID, `name="recovery_action" value="add_block_placement"`, `name="recovery_activity_id" value="` + activityID + `"`, `name="recovery_new_block_position" value="1"`, "Save separate recovery copy", `data-picker-action="add-new"`} {
 		if response.Code != http.StatusConflict || !strings.Contains(body, wanted) {
 			t.Fatalf("rejection omitted %q: status=%d body=%q", wanted, response.Code, body)
 		}
+	}
+	if strings.Contains(body, `value="`+activityID+`" checked`) {
+		t.Fatalf("unavailable activity was unexpectedly returned by the current library: %q", body)
 	}
 
 	planner.placementErr = session.ErrConflict
