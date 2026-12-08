@@ -307,6 +307,13 @@ func TestBrowserActivityButtonsSubmitDeclaredActionsAndPersistFreshReads(t *test
 	if retainedTag != "Retained after authentication rejection" || saveState != "Save not completed. Your unsaved changes remain." {
 		t.Fatalf("authentication rejection retained tag=%q feedback=%q", retainedTag, saveState)
 	}
+	var failedSaveGuarded bool
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`(function(){var event=new Event("beforeunload",{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented})()`, &failedSaveGuarded)); err != nil {
+		t.Fatalf("check failed-save navigation guard: %v", err)
+	}
+	if !failedSaveGuarded {
+		t.Fatal("failed activity save did not retain beforeunload protection")
+	}
 
 	rejectCSRF.Store(true)
 	if err := chromedp.Run(ctx,

@@ -5,7 +5,7 @@
   {{if .RecoveryDraft}}<p class="muted">This is a separate recovery draft. Saving it does not change the current activity. <a href="/activities/{{.SourceActivityID}}/edit" target="_blank" rel="noopener">Open the latest activity in a new tab</a> to compare or copy deliberately.</p>{{end}}
   {{if .ErrorSummary}}<p class="error" role="alert">{{.ErrorSummary}}</p>{{end}}
   <p id="save-state" class="save-state" aria-live="polite">{{if .Status}}{{.Status}}{{else}}No unsaved changes.{{end}}</p>
-  <form action="{{.Action}}" method="post" id="activity-form" data-preserve-on-rejection="true">
+  <form action="{{.Action}}" method="post" id="activity-form" data-dirty="{{if .ErrorSummary}}true{{else}}false{{end}}" data-preserve-on-rejection="true">
     {{template "csrf-field" .}}
     {{if .Revision}}<input type="hidden" name="revision" value="{{.Revision}}">{{end}}
 
@@ -78,11 +78,13 @@
           return;
         }
         if (response.status === 401) {
+          activityForm.dataset.dirty = "true";
           saveState.textContent = "Save not completed. Your unsaved changes remain.";
           document.dispatchEvent(new CustomEvent("curu:authentication-required"));
           return;
         }
         if (response.status === 403) {
+          activityForm.dataset.dirty = "true";
           saveState.textContent = "Save rejected. Your unsaved changes remain.";
           document.dispatchEvent(new CustomEvent("curu:save-rejected"));
           return;
@@ -93,8 +95,10 @@
           document.close();
           return;
         }
+        activityForm.dataset.dirty = "true";
         saveState.textContent = "Save failed. Your unsaved changes remain; retry deliberately.";
       } catch (_) {
+        activityForm.dataset.dirty = "true";
         saveState.textContent = "Save failed. Your unsaved changes remain; retry deliberately.";
       }
     });

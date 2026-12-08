@@ -216,7 +216,7 @@ func TestSessionCreateEditConflictPreservesCompleteSubmission(t *testing.T) {
 	request.AddCookie(cookie)
 	handler.ServeHTTP(archivedConflict, request)
 	body = archivedConflict.Body.String()
-	for _, wanted := range []string{"Future session", "U12", "Arrival", "Choose freely", "Scanning", "was archived after you opened", `href="/sessions/` + id + `/archived"`} {
+	for _, wanted := range []string{"Future session", "U12", "Arrival", "Choose freely", "Scanning", "was archived after you opened", `href="/sessions/` + id + `/archived">View saved session</a>`} {
 		if archivedConflict.Code != http.StatusConflict || !strings.Contains(body, wanted) {
 			t.Fatalf("archived conflict omitted %q: status %d body %q", wanted, archivedConflict.Code, body)
 		}
@@ -1096,6 +1096,7 @@ func TestNewActivityDoesNotAdvertiseSavedDetail(t *testing.T) {
 	t.Parallel()
 	handler := newTestHandler(t, func() bool { return true })
 	request := httptest.NewRequest(http.MethodGet, "/activities/new", nil)
+	request.Header.Set("Authorization", "Bearer owner")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	body := response.Body.String()
