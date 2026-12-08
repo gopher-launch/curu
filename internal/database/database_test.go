@@ -275,12 +275,24 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 		}
 	}
 	firstPage, err := repository.ListCurrent(ctx, ownerID, activity.Query{Search: "Paging activity", Limit: 51})
-	if err != nil || len(firstPage) != 51 || firstPage[0].Title != "Paging activity 000" || firstPage[50].Title != "Paging activity 050" {
-		t.Fatalf("ListCurrent() first paging page = %d/%q/%q, error = %v", len(firstPage), firstPage[0].Title, firstPage[len(firstPage)-1].Title, err)
+	if err != nil {
+		t.Fatalf("ListCurrent() first paging page error = %v", err)
+	}
+	if len(firstPage) != 51 {
+		t.Fatalf("ListCurrent() first paging page length = %d, want 51", len(firstPage))
+	}
+	if firstPage[0].Title != "Paging activity 000" || firstPage[50].Title != "Paging activity 050" {
+		t.Fatalf("ListCurrent() first paging page boundary = %q/%q", firstPage[0].Title, firstPage[50].Title)
 	}
 	secondPage, err := repository.ListCurrent(ctx, ownerID, activity.Query{Search: "Paging activity", Limit: 51, Offset: 50})
-	if err != nil || len(secondPage) != 51 || secondPage[0].Title != "Paging activity 050" || secondPage[50].Title != "Paging activity 100" {
-		t.Fatalf("ListCurrent() second paging page = %d/%q/%q, error = %v", len(secondPage), secondPage[0].Title, secondPage[len(secondPage)-1].Title, err)
+	if err != nil {
+		t.Fatalf("ListCurrent() second paging page error = %v", err)
+	}
+	if len(secondPage) != 51 {
+		t.Fatalf("ListCurrent() second paging page length = %d, want 51", len(secondPage))
+	}
+	if secondPage[0].Title != "Paging activity 050" || secondPage[50].Title != "Paging activity 100" {
+		t.Fatalf("ListCurrent() second paging page boundary = %q/%q", secondPage[0].Title, secondPage[50].Title)
 	}
 	updated, err := repository.Update(ctx, ownerID, created.ID, created.Revision, activity.Input{Title: "Renamed activity", Phase: "Main", Tags: []string{"contact"}})
 	if err != nil {

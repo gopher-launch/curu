@@ -219,6 +219,10 @@ func TestSessionActivityDiscoveryBoundsPagesEmptyResultsAndOwnerAccess(t *testin
 	if denied.Code != http.StatusForbidden {
 		t.Fatalf("other owner discovery status = %d; body = %q", denied.Code, denied.Body.String())
 	}
+	tooFar := get("/sessions/"+sessionID+"/activity-discovery?offset=5050", "Bearer owner")
+	if tooFar.Code != http.StatusBadRequest {
+		t.Fatalf("over-bound discovery offset status = %d; body = %q", tooFar.Code, tooFar.Body.String())
+	}
 
 	cookie := csrfCookie(t, handler)
 	values := "title=Plan&intent=&revision=1&block_id=cccccccc-cccc-4ccc-8ccc-cccccccccccc&block_name=Main&block_intent=&block_notes=&block_observation_lens=&block_allocation_seconds=&activity_id=" + items[50].ID + "&add_to_block=cccccccc-cccc-4ccc-8ccc-cccccccccccc&csrf_token=" + cookie.Value

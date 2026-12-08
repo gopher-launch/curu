@@ -273,7 +273,7 @@ func (h *handler) sessionActivityDiscovery(w http.ResponseWriter, r *http.Reques
 		h.serverError(w, "discover activities for session editor", err)
 		return
 	}
-	hasMore := len(items) > sessionActivityPageSize
+	hasMore := len(items) > sessionActivityPageSize && query.Offset < sessionActivityMaxOffset
 	if hasMore {
 		items = items[:sessionActivityPageSize]
 	}

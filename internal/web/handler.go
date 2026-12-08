@@ -333,6 +333,7 @@ func parseActivityQuery(values url.Values) (activity.Query, error) {
 }
 
 const sessionActivityPageSize = 50
+const sessionActivityMaxOffset = sessionActivityPageSize * 99
 
 func parseSessionActivityDiscoveryQuery(values url.Values) (activity.Query, error) {
 	allowed := map[string]bool{"q": true, "phase": true, "theme": true, "tag": true, "min_duration": true, "max_duration": true, "offset": true, "selected": true}
@@ -355,7 +356,7 @@ func parseSessionActivityDiscoveryQuery(values url.Values) (activity.Query, erro
 		return activity.Query{}, activity.ErrInvalidQuery
 	}
 	offset, err := strconv.Atoi(values.Get("offset"))
-	if err != nil || offset < 0 || offset%sessionActivityPageSize != 0 {
+	if err != nil || offset < 0 || offset%sessionActivityPageSize != 0 || offset > sessionActivityMaxOffset {
 		return activity.Query{}, activity.ErrInvalidQuery
 	}
 	query.Limit, query.Offset = sessionActivityPageSize+1, offset
