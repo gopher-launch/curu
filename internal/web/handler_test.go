@@ -1136,6 +1136,24 @@ func TestDurationFieldsRoundTripAndValidation(t *testing.T) {
 	}
 }
 
+func TestLegacyProgressionDurationTotalConvertsToDurationFields(t *testing.T) {
+	t.Parallel()
+	library := &fakeActivityLibrary{item: activity.Activity{ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Revision: 1}}
+	handler := newTestHandlerWithLibrary(t, library)
+	cookie := csrfCookie(t, handler)
+	form := "csrf_token=" + cookie.Value + "&title=Legacy&content_markdown=Content&duration_seconds=&progression_title=Harder&progression_content_markdown=Pressure&progression_duration_seconds=3600"
+	request := httptest.NewRequest(http.MethodPost, "/activities", strings.NewReader(form))
+	request.Header.Set("Authorization", "Bearer owner")
+	request.Header.Set("Origin", "https://curu.example")
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(cookie)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusSeeOther || library.input.DurationSeconds != nil || len(library.input.Progressions) != 1 || library.input.Progressions[0].DurationSeconds == nil || *library.input.Progressions[0].DurationSeconds != 3600 {
+		t.Fatalf("legacy duration response=%d input=%+v", response.Code, library.input)
+	}
+}
+
 func intPointer(value int) *int { return &value }
 
 func sameOptionalInt(left, right *int) bool {

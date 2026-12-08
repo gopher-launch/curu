@@ -248,12 +248,57 @@ func TestBrowserActivityButtonsSubmitDeclaredActionsAndPersistFreshReads(t *test
 		chromedp.SendKeys(`#title`, "Browser route regression", chromedp.ByQuery),
 		chromedp.SendKeys(`#tags`, "Initial", chromedp.ByQuery),
 		chromedp.SendKeys(`#content-markdown`, "# Original coaching", chromedp.ByQuery),
+		chromedp.SetValue(`#duration-hours`, "1", chromedp.ByQuery),
+		chromedp.SetValue(`#duration-minutes`, "02", chromedp.ByQuery),
+		chromedp.SetValue(`#duration-seconds-remainder`, "05", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="progression_title"]`, "Harder", chromedp.ByQuery),
+		chromedp.SetValue(`textarea[name="progression_content_markdown"]`, "Add pressure", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="progression_duration_hours"]`, "0", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="progression_duration_minutes"]`, "15", chromedp.ByQuery),
+		chromedp.SetValue(`input[name="progression_duration_seconds_remainder"]`, "05", chromedp.ByQuery),
 		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
 		chromedp.WaitReady(`input[name="revision"][value="1"]`, chromedp.ByQuery),
 	); err != nil {
 		t.Fatalf("create activity through rendered form: %v", err)
 	}
 	assertBrowserRequest(t, posted, "/activities", http.StatusSeeOther)
+	if library.input.DurationSeconds == nil || *library.input.DurationSeconds != 3725 || len(library.input.Progressions) != 1 || library.input.Progressions[0].DurationSeconds == nil || *library.input.Progressions[0].DurationSeconds != 905 {
+		t.Fatalf("submitted durations = %+v", library.input)
+	}
+
+	var activityHours, activityMinutes, activityRemainder, progressionHours, progressionMinutes, progressionRemainder string
+	if err := chromedp.Run(ctx,
+		chromedp.Value(`#duration-hours`, &activityHours, chromedp.ByQuery),
+		chromedp.Value(`#duration-minutes`, &activityMinutes, chromedp.ByQuery),
+		chromedp.Value(`#duration-seconds-remainder`, &activityRemainder, chromedp.ByQuery),
+		chromedp.Value(`input[name="progression_duration_hours"]`, &progressionHours, chromedp.ByQuery),
+		chromedp.Value(`input[name="progression_duration_minutes"]`, &progressionMinutes, chromedp.ByQuery),
+		chromedp.Value(`input[name="progression_duration_seconds_remainder"]`, &progressionRemainder, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("read persisted duration controls: %v", err)
+	}
+	if activityHours != "01" || activityMinutes != "02" || activityRemainder != "05" || progressionHours != "00" || progressionMinutes != "15" || progressionRemainder != "05" {
+		t.Fatalf("rendered duration controls = %q:%q:%q and %q:%q:%q", activityHours, activityMinutes, activityRemainder, progressionHours, progressionMinutes, progressionRemainder)
+	}
+
+	if err := chromedp.Run(ctx,
+		chromedp.Evaluate(`(function(){var field=document.getElementById("duration-minutes");field.removeAttribute("max");field.value="60"})()`, nil),
+		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
+		chromedp.WaitVisible(`p.error[role="alert"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("render invalid duration feedback: %v", err)
+	}
+	var invalidDurationFeedback string
+	if err := chromedp.Run(ctx, chromedp.Text(`p.error[role="alert"]`, &invalidDurationFeedback, chromedp.ByQuery)); err != nil {
+		t.Fatalf("read invalid duration feedback: %v", err)
+	}
+	if !strings.Contains(invalidDurationFeedback, "Duration") {
+		t.Fatalf("invalid duration feedback = %q", invalidDurationFeedback)
+	}
+	assertBrowserRequest(t, posted, "/activities/"+activityID, http.StatusUnprocessableEntity)
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`(function(){var field=document.getElementById("duration-minutes");field.setAttribute("max","59");field.value="02";document.getElementById("duration-hours").value="01";document.getElementById("duration-seconds-remainder").value="05"})()`, nil)); err != nil {
+		t.Fatalf("restore valid duration after validation feedback: %v", err)
+	}
 
 	rejectAuth.Store(true)
 	var retainedTag, saveState string

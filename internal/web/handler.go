@@ -789,10 +789,22 @@ func (h *handler) parseActivityForm(w http.ResponseWriter, r *http.Request, head
 	hours, minutes, remainders := r.PostForm["progression_duration_hours"], r.PostForm["progression_duration_minutes"], r.PostForm["progression_duration_seconds_remainder"]
 	if len(hours) == 0 && len(minutes) == 0 && len(remainders) == 0 {
 		// Compatibility with an already-open editor from before CURU-032.
-		remainders = r.PostForm["progression_duration_seconds"]
-		for range remainders {
-			hours = append(hours, "")
-			minutes = append(minutes, "")
+		for _, legacyValue := range r.PostForm["progression_duration_seconds"] {
+			legacySeconds, legacyErr := strconv.Atoi(strings.TrimSpace(legacyValue))
+			if strings.TrimSpace(legacyValue) == "" {
+				hours = append(hours, "")
+				minutes = append(minutes, "")
+				remainders = append(remainders, "")
+			} else if legacyErr != nil {
+				hours = append(hours, legacyValue)
+				minutes = append(minutes, "")
+				remainders = append(remainders, "")
+			} else {
+				legacyHours, legacyMinutes, legacyRemainder := durationFormParts(&legacySeconds)
+				hours = append(hours, legacyHours)
+				minutes = append(minutes, legacyMinutes)
+				remainders = append(remainders, legacyRemainder)
+			}
 		}
 	}
 	if len(titles) != len(contents) || len(titles) != len(hours) || len(titles) != len(minutes) || len(titles) != len(remainders) || len(titles) > activity.MaxProgressions {
