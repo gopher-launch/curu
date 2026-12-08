@@ -61,7 +61,7 @@ Use the [database operations contract](../doc/database-operations.md) verbatim f
 
 Deployment automation sequences database readiness/preparation, explicit migration, explicit first-install initialization, and runtime startup with only runtime credentials. Jobs use the same selected Curu image as the server. Preserve distinct operations even when a wrapper sequences them; failure stops progression. A hook cannot assume its dependency already exists on the first install. Startup and ordinary upgrades must not choose initialization mode or synchronize seed content implicitly.
 
-For the library demonstration, deliberately select seed mode and the stable owner UUID: the current asset has 44 activities and 110 progressions. Exact initialization retries are no-ops; conflicting choices are refused. The root application documentation is authoritative if implemented schema or seed versions later change.
+For the library demonstration, deliberately select seed mode and the stable owner UUID: the current asset has 44 activities and 110 progression inputs, merged into each activity's Coaching Markdown. Exact initialization retries are no-ops; conflicting choices are refused. The root application documentation is authoritative if implemented schema or seed versions later change.
 
 External-database mode supports explicit endpoints, database names, scoped Secret references, TLS mode and CA trust, and separately supplied administration/migration/initializer/runtime/Keycloak connections. It provisions nothing externally and never gives provider-administrator access to Curu. Bundled mode uses plaintext PostgreSQL transport only on the trusted local pod network; this qualified local policy is not a hosted-environment default or evidence of pod isolation.
 
@@ -343,9 +343,10 @@ external record directory, without copying credentials or tokens into it.
 2. Retrieve the generated owner password privately with
    `kubectl --context kind-curu-local --namespace curu-system get secret curu-keycloak-credentials -o jsonpath='{.data.owner-password}' | base64 -d`.
    Sign in as `owner` through the browser. Inspect the library, search by title
-   or instruction, and open a complete detail page with progressions. Compare
-   the expected 44 activities and 110 progressions with a source-bound data
-   check; the page does not display aggregate counts.
+   or instruction, and open a complete detail page with Coaching Markdown. Compare
+   the expected 44 activities and the 110 progression instructions merged into
+   Coaching Markdown with a source-bound data check; the page does not display
+   aggregate counts.
 3. In a separate private browser window, retrieve `other-password` from the
    same Secret and sign in as `other-user`. Confirm that product access is
    denied. Keep the owner session separate from this check because gateway
@@ -404,7 +405,8 @@ deploy/scripts/verify-data-lifecycle-disposable.sh
 
 The check builds and loads the selected Curu image, holds runtime off while
 Helm sequences preparation, migration, narrow grants, and seeded initialization,
-then verifies schema version 4 and the 44-activity/110-progression dataset. It
+then verifies schema version 11 and the 44-activity dataset with all 110
+progression instructions merged into Coaching Markdown. It
 also exercises the exact no-op retry, conflicting-choice refusal, missing and
 incompatible schema rejection, initializer privilege scope, bounded hook
 failure, and operation-free runtime launch. It never targets `curu-local`,

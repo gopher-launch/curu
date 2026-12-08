@@ -17,6 +17,5 @@ data:
     SELECT format('GRANT SELECT ON curu.schema_migrations TO %I', :'initializer_role') \gexec
     SELECT format('GRANT SELECT, INSERT ON curu.dataset_initializations TO %I', :'initializer_role') \gexec
     SELECT format('GRANT SELECT, INSERT ON curu.activities TO %I', :'initializer_role') \gexec
-    SELECT format('GRANT INSERT ON curu.activity_progressions TO %I', :'initializer_role') \gexec
     SQL
 {{- end }}

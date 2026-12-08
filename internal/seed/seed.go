@@ -79,6 +79,9 @@ func Load() (Library, error) {
 	if err := json.Unmarshal(content, &asset); err != nil {
 		return Library{}, fmt.Errorf("decode embedded seed library: %w", err)
 	}
+	if err := validateAsset(asset); err != nil {
+		return Library{}, fmt.Errorf("validate embedded seed inputs: %w", err)
+	}
 	library := Library{SeedIdentity: asset.SeedIdentity, SeedVersion: asset.SeedVersion, Sources: asset.Sources}
 	for _, item := range asset.Activities {
 		library.Activities = append(library.Activities, Activity{
@@ -128,6 +131,45 @@ func validate(library Library) error {
 		if activity.Title == "" || activity.ContentMarkdown == "" || activity.DurationSeconds < 0 {
 			return fmt.Errorf("incomplete activity %q", activity.SourceIdentity)
 		}
+	}
+	return nil
+}
+
+func validateAsset(asset assetLibrary) error {
+	if asset.SeedIdentity != Identity || asset.SeedVersion != Version {
+		return errors.New("unexpected seed identity or version")
+	}
+	if len(asset.Activities) != ExpectedActivities {
+		return fmt.Errorf("activity count is %d, want %d", len(asset.Activities), ExpectedActivities)
+	}
+	seenIDs := make(map[string]bool)
+	seenSources := make(map[string]bool)
+	progressionCount := 0
+	for _, item := range asset.Activities {
+		if !uuidPattern.MatchString(item.ID) || seenIDs[item.ID] {
+			return fmt.Errorf("invalid or duplicate activity ID %q", item.ID)
+		}
+		seenIDs[item.ID] = true
+		if item.SourceIdentity == "" || seenSources[item.SourceIdentity] {
+			return fmt.Errorf("empty or duplicate source identity %q", item.SourceIdentity)
+		}
+		seenSources[item.SourceIdentity] = true
+		if item.Title == "" || item.ContentMarkdown == "" || item.DurationSeconds < 0 {
+			return fmt.Errorf("incomplete activity %q", item.SourceIdentity)
+		}
+		for index, progression := range item.Progressions {
+			progressionCount++
+			if !uuidPattern.MatchString(progression.ID) || seenIDs[progression.ID] {
+				return fmt.Errorf("invalid or duplicate progression ID %q", progression.ID)
+			}
+			seenIDs[progression.ID] = true
+			if progression.Position != index || progression.ContentMarkdown == "" {
+				return fmt.Errorf("invalid progression %d for %q", index, item.SourceIdentity)
+			}
+		}
+	}
+	if progressionCount != ExpectedProgressions {
+		return fmt.Errorf("progression count is %d, want %d", progressionCount, ExpectedProgressions)
 	}
 	return nil
 }

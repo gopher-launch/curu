@@ -240,7 +240,7 @@ grep -F '<h1>Activities</h1>' "${work_dir}/owner-activities.html" >/dev/null
 
 detail_path="$(grep -o 'href="/activities/[^"]*"' "${work_dir}/owner-activities.html" | head -n 1 | cut -d'"' -f2)"
 curl "${curl_common[@]}" --cookie "${owner_jar}" "${public_origin}${detail_path}" >"${work_dir}/detail.html"
-grep -F 'id="progressions-heading"' "${work_dir}/detail.html" >/dev/null
+grep -F 'class="markdown"' "${work_dir}/detail.html" >/dev/null
 curl "${curl_common[@]}" --cookie "${owner_jar}" --get --data-urlencode q=balance "${public_origin}/activities" >"${work_dir}/search.html"
 grep -F 'Results for <strong>balance</strong>' "${work_dir}/search.html" >/dev/null
 

@@ -103,7 +103,7 @@ for job in postgres-prepare migrate initializer-grant initialize; do
     wait --for=condition=complete "job/${release}-curu-${job}" --timeout=5s
 done
 kubectl --context "${context_name}" --namespace "${namespace}" \
-  logs "job/${release}-curu-migrate" | grep -F '"schema_version":2' >/dev/null
+  logs "job/${release}-curu-migrate" | grep -F '"schema_version":11' >/dev/null
 kubectl --context "${context_name}" --namespace "${namespace}" \
   logs "job/${release}-curu-initialize" | grep -F '"outcome":"initialized"' >/dev/null
 
@@ -118,8 +118,8 @@ admin_psql() {
 }
 
 [[ "$(admin_psql 'SELECT count(*) FROM curu.activities;' curu)" == 44 ]]
-[[ "$(admin_psql 'SELECT count(*) FROM curu.activity_progressions;' curu)" == 110 ]]
-[[ "$(admin_psql 'SELECT count(*) FROM curu.schema_migrations;' curu)" == 4 ]]
+[[ "$(admin_psql "SELECT count(*) FROM curu.activities, regexp_matches(content_markdown, '^## Progression ', 'gm');" curu)" == 110 ]]
+[[ "$(admin_psql 'SELECT count(*) FROM curu.schema_migrations;' curu)" == 11 ]]
 [[ "$(admin_psql "SELECT kind || ':' || seed_identity || ':' || seed_version FROM curu.dataset_initializations;" curu)" == 'seed:curu-coaching-library:1' ]]
 [[ "$(admin_psql "SELECT has_schema_privilege('curu_initializer','curu','USAGE')::int, has_schema_privilege('curu_initializer','curu','CREATE')::int, has_table_privilege('curu_initializer','curu.activities','INSERT')::int, has_table_privilege('curu_initializer','curu.activities','UPDATE')::int, has_table_privilege('curu_initializer','curu.activities','DELETE')::int;" curu)" == '1|0|1|0|0' ]]
 

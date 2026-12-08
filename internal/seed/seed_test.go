@@ -1,6 +1,7 @@
 package seed
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -57,6 +58,40 @@ func TestLoadPreservesRepresentativeContentAndDurations(t *testing.T) {
 	channel := findActivity(t, library, "channel-pressure-game-2-channel-constraint")
 	if !strings.Contains(channel.ContentMarkdown, "### Constraint") {
 		t.Errorf("constraint section not retained: %q", channel.ContentMarkdown)
+	}
+}
+
+func TestLoadPreservesEveryProgressionInputInOrder(t *testing.T) {
+	t.Parallel()
+
+	content, err := files.ReadFile("library.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asset assetLibrary
+	if err := json.Unmarshal(content, &asset); err != nil {
+		t.Fatal(err)
+	}
+	library, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, item := range asset.Activities {
+		activity := findActivity(t, library, item.SourceIdentity)
+		last := 0
+		for _, progression := range item.Progressions {
+			needle := strings.TrimSpace(progression.ContentMarkdown)
+			position := strings.Index(activity.ContentMarkdown[last:], needle)
+			if position < 0 {
+				t.Fatalf("progression %q content was not preserved in %q", progression.ID, item.SourceIdentity)
+			}
+			last += position + len(needle)
+			seen++
+		}
+	}
+	if seen != ExpectedProgressions {
+		t.Fatalf("progression inputs checked = %d, want %d", seen, ExpectedProgressions)
 	}
 }
 
