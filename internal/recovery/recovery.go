@@ -25,7 +25,6 @@ type Manifest struct {
 	Activities             int64  `json:"activities"`
 	ArchivedActivities     int64  `json:"archived_activities"`
 	ActivityOwners         int64  `json:"activity_owners"`
-	ActivityProgressions   int64  `json:"activity_progressions"`
 	ActivityRecoveryDrafts int64  `json:"activity_recovery_drafts"`
 	SessionRecoveryDrafts  int64  `json:"session_recovery_drafts"`
 	TemplateRecoveryDrafts int64  `json:"template_recovery_drafts"`
@@ -36,7 +35,6 @@ type Manifest struct {
 	SessionOwners          int64  `json:"session_owners"`
 	SessionBlocks          int64  `json:"session_blocks"`
 	SessionPlacements      int64  `json:"session_placements"`
-	PlacementProgressions  int64  `json:"placement_progressions"`
 	ApplicationDataSHA256  string `json:"application_data_sha256"`
 }
 

@@ -4,7 +4,6 @@ package activity
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,7 +20,6 @@ const (
 	MaxClassification  = 100
 	MaxTags            = 10
 	MaxTagBytes        = 50
-	MaxProgressions    = 50
 	MaxDurationSeconds = 24 * 60 * 60
 )
 
@@ -62,15 +60,6 @@ type Activity struct {
 	Tags            []string
 	Revision        int64
 	Archived        bool
-	Progressions    []Progression
-}
-
-type Progression struct {
-	ID              string
-	Position        int
-	Title           string
-	ContentMarkdown string
-	DurationSeconds *int
 }
 
 type Input struct {
@@ -81,13 +70,6 @@ type Input struct {
 	Phase           string
 	Theme           string
 	Tags            []string
-	Progressions    []ProgressionInput
-}
-
-type ProgressionInput struct {
-	Title           string
-	ContentMarkdown string
-	DurationSeconds *int
 }
 
 // RecoveryDraft is an explicitly saved, owner-scoped copy of one conflicting
@@ -271,22 +253,6 @@ func validateInput(input Input) (Input, error) {
 		}
 	}
 	input.Tags = cleanTags
-	if len(input.Progressions) > MaxProgressions {
-		errorsByField["progressions"] = "Use no more than 50 progressions."
-	}
-	for index := range input.Progressions {
-		item := &input.Progressions[index]
-		item.Title = strings.TrimSpace(item.Title)
-		prefix := fmt.Sprintf("progressions.%d.", index)
-		validateText(prefix+"title", item.Title, MaxTitleBytes, false)
-		validateText(prefix+"content_markdown", item.ContentMarkdown, MaxContentBytes, false)
-		if item.Title == "" && strings.TrimSpace(item.ContentMarkdown) == "" {
-			errorsByField[prefix+"content_markdown"] = "Add a title or coaching content, or remove this progression."
-		}
-		if item.DurationSeconds != nil && (*item.DurationSeconds < 0 || *item.DurationSeconds > MaxDurationSeconds) {
-			errorsByField[prefix+"duration_seconds"] = "Use whole seconds from 0 through 86400, or leave this blank."
-		}
-	}
 	if len(errorsByField) != 0 {
 		return input, errorsByField
 	}

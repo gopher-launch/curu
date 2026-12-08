@@ -120,7 +120,6 @@ func TestPostgresBackupRestoreRecovery(t *testing.T) {
 	}
 	if _, err := repository.SaveRecoveryDraft(ctx, ownerID, library.Activities[0].ID, 1, activity.Input{
 		Title: "Conflicting recovery submission", ContentMarkdown: "Exact submitted notes",
-		Progressions: []activity.ProgressionInput{{Title: "Recovered progression", ContentMarkdown: "Retained detail"}},
 	}); err != nil {
 		t.Fatalf("save recovery draft fixture: %v", err)
 	}
@@ -168,11 +167,11 @@ func TestPostgresBackupRestoreRecovery(t *testing.T) {
 	if err := database.Close(source); err != nil {
 		t.Fatalf("close recovery source: %v", err)
 	}
-	if expected.Activities != seed.ExpectedActivities || expected.ActivityProgressions != seed.ExpectedProgressions ||
+	if expected.Activities != seed.ExpectedActivities ||
 		expected.ActivityRecoveryDrafts != 1 || expected.SessionRecoveryDrafts != 1 || expected.TemplateRecoveryDrafts != 1 || expected.DatasetInitializations != 1 || expected.ArchivedActivities != 1 || expected.ActivityOwners != 1 {
 		t.Fatalf("source manifest = %+v, want complete edited seed fixture", expected)
 	}
-	if expected.Sessions != 1 || expected.ArchivedSessions != 1 || expected.Templates != 1 || expected.ArchivedTemplates != 1 || expected.SessionOwners != 1 || expected.SessionBlocks != 2 || expected.SessionPlacements != 2 || expected.PlacementProgressions != int64(2*len(library.Activities[0].Progressions)) {
+	if expected.Sessions != 1 || expected.ArchivedSessions != 1 || expected.Templates != 1 || expected.ArchivedTemplates != 1 || expected.SessionOwners != 1 || expected.SessionBlocks != 2 || expected.SessionPlacements != 2 {
 		t.Fatalf("source session manifest = %+v", expected)
 	}
 

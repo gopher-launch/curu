@@ -50,7 +50,7 @@ Copied values are editable defaults. They are ordinary template or session field
 | position | Copy | Copy | Activity order is reusable structure. |
 | `Title`, `Summary`, `ContentMarkdown` | Deep-copy | Deep-copy | These are plan-owned usable activity content; conversion never refreshes them from the library. |
 | `RecommendedDurationSeconds`, `Phase`, `Theme`, `Tags` | Deep-copy | Deep-copy | These fields belong to the owned snapshot and remain informational defaults. |
-| `ContentMarkdown` including ordered progression guidance | Deep-copy | Deep-copy | Coaching and progression instructions remain usable without a library lookup. |
+| `ContentMarkdown` including ordered coaching/progression guidance | Deep-copy | Deep-copy | All instructions remain usable without a library lookup. |
 | `SourceActivityID`, `SourceActivityRevision`, `SourceIdentity` | Copy as provenance | Copy as provenance | Provenance remains informational and is not a foreign-key dependency or refresh instruction. |
 | `DurationSeconds` | Copy | Copy | The plan duration is a reusable, editable timing default. `nil` remains `nil`. |
 | `LocalNotes` | Clear | Clear | Plan-local freeform notes are occurrence notes and must not silently describe a previous group or delivery. |
@@ -66,15 +66,15 @@ An existing session is titled “U12 support lines — Tuesday,” dated 2026-11
 
 Saving it as a template produces an independent template with:
 
-- the title, intent, 3,600-second allocation, ordered blocks, block intents and observation lenses, block allocations, placement durations, copied activity content/progressions, and provenance;
+- the title, intent, 3,600-second allocation, ordered blocks, block intents and observation lenses, block allocations, placement durations, copied activity Markdown, and provenance;
 - no date field, empty group/context, empty block notes, and empty placement-local notes; and
-- new template, block, placement, and progression identities with new template lifecycle state.
+- new template, block, and placement identities with new template lifecycle state.
 
 The old session remains unchanged. Later library edits cannot alter the template snapshot.
 
 ### Template to session
 
-Instantiating that template produces an independent current session at revision 1. It starts undated with empty group/context and empty occurrence notes. Its title and intent, ordered blocks, observation lenses, allocations, placement durations, copied activity content/progressions, and provenance are editable copies of the template values. The owner can then enter “U13 festival squad; 18 players,” add a date, adjust timing, and write delivery notes through ordinary session editing.
+Instantiating that template produces an independent current session at revision 1. It starts undated with empty group/context and empty occurrence notes. Its title and intent, ordered blocks, observation lenses, allocations, placement durations, copied activity Markdown, and provenance are editable copies of the template values. The owner can then enter “U13 festival squad; 18 players,” add a date, adjust timing, and write delivery notes through ordinary session editing.
 
 Changing or archiving the source template afterward cannot change the session. Instantiation does not consult the current activity library, even if a source activity has been edited or archived.
 

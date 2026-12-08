@@ -62,21 +62,10 @@ type sessionPlacementRow struct {
 	DurationSeconds                 *int
 	LocalNotes                      string
 	Phase, Theme                    string
-	Tags                            pq.StringArray                   `gorm:"type:text[]"`
-	Progressions                    []sessionPlacementProgressionRow `gorm:"foreignKey:PlacementID"`
+	Tags                            pq.StringArray `gorm:"type:text[]"`
 }
 
 func (sessionPlacementRow) TableName() string { return "curu.session_activity_placements" }
-
-type sessionPlacementProgressionRow struct {
-	ID, PlacementID, Title, ContentMarkdown string
-	Position                                int
-	RecommendedDurationSeconds              *int
-}
-
-func (sessionPlacementProgressionRow) TableName() string {
-	return "curu.session_placement_progressions"
-}
 
 func (r *SessionRepository) List(ctx context.Context, owner string, archived bool) ([]session.Summary, error) {
 	predicate := "archived_at IS NULL"
@@ -113,12 +102,9 @@ func (r *SessionRepository) Find(ctx context.Context, owner, id string, archived
 	for i, b := range row.Blocks {
 		block := session.Block{ID: b.ID, Position: b.Position, Name: b.Name, Intent: b.Intent, Notes: b.Notes, ObservationLens: b.ObservationLens, AllocationSeconds: b.AllocationSeconds, Placements: make([]session.Placement, len(b.Placements))}
 		for j, p := range b.Placements {
-			placement := session.Placement{ID: p.ID, Position: p.Position, SourceActivityID: p.SourceActivityID, SourceActivityRevision: p.SourceActivityRevision, Title: p.Title, Summary: p.Summary, ContentMarkdown: p.ContentMarkdown, RecommendedDurationSeconds: p.RecommendedDurationSeconds, DurationSeconds: p.DurationSeconds, LocalNotes: p.LocalNotes, Phase: p.Phase, Theme: p.Theme, Tags: []string(p.Tags), Progressions: make([]session.PlacementProgression, len(p.Progressions))}
+			placement := session.Placement{ID: p.ID, Position: p.Position, SourceActivityID: p.SourceActivityID, SourceActivityRevision: p.SourceActivityRevision, Title: p.Title, Summary: p.Summary, ContentMarkdown: p.ContentMarkdown, RecommendedDurationSeconds: p.RecommendedDurationSeconds, DurationSeconds: p.DurationSeconds, LocalNotes: p.LocalNotes, Phase: p.Phase, Theme: p.Theme, Tags: []string(p.Tags)}
 			if p.SourceIdentity != nil {
 				placement.SourceIdentity = *p.SourceIdentity
-			}
-			for k, progression := range p.Progressions {
-				placement.Progressions[k] = session.PlacementProgression{ID: progression.ID, Position: progression.Position, Title: progression.Title, ContentMarkdown: progression.ContentMarkdown, RecommendedDurationSeconds: progression.RecommendedDurationSeconds}
 			}
 			block.Placements[j] = placement
 		}

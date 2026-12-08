@@ -41,8 +41,8 @@ func TestLoadPreservesRepresentativeContentAndDurations(t *testing.T) {
 	if evasion.DurationSeconds != 300 || !strings.Contains(evasion.ContentMarkdown, "Recommended duration: 5–10 minutes") {
 		t.Errorf("evasion duration/content = %d, %q", evasion.DurationSeconds, evasion.ContentMarkdown)
 	}
-	if len(evasion.Progressions) != 3 || evasion.Progressions[2].ContentMarkdown != "Touch → Wrap." {
-		t.Errorf("evasion progressions = %+v", evasion.Progressions)
+	if !strings.Contains(evasion.ContentMarkdown, "## Progression 3") || !strings.Contains(evasion.ContentMarkdown, "Touch → Wrap.") {
+		t.Errorf("evasion merged coaching content = %q", evasion.ContentMarkdown)
 	}
 
 	short := findActivity(t, library, "macarena-push-ups-circle")

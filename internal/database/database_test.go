@@ -197,16 +197,12 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if err := loadSeedFixture(admin, seedOwnerID, library); err != nil {
 		t.Fatalf("load seed fixture: %v", err)
 	}
-	var activityCount, progressionCount int64
+	var activityCount int64
 	if err := admin.Raw("SELECT count(*) FROM curu.activities WHERE owner_id = ?", seedOwnerID).Scan(&activityCount).Error; err != nil {
 		t.Fatalf("count seeded activities: %v", err)
 	}
-	if err := admin.Raw(`SELECT count(*) FROM curu.activity_progressions p
-		JOIN curu.activities a ON a.id = p.activity_id WHERE a.owner_id = ?`, seedOwnerID).Scan(&progressionCount).Error; err != nil {
-		t.Fatalf("count seeded progressions: %v", err)
-	}
-	if activityCount != seed.ExpectedActivities || progressionCount != seed.ExpectedProgressions {
-		t.Fatalf("seeded counts = %d/%d, want %d/%d", activityCount, progressionCount, seed.ExpectedActivities, seed.ExpectedProgressions)
+	if activityCount != seed.ExpectedActivities {
+		t.Fatalf("seeded activity count = %d, want %d", activityCount, seed.ExpectedActivities)
 	}
 
 	runtime, err = Open(ctx, runtimeURL)
@@ -230,10 +226,10 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	}
 	searchResults, err := repository.ListCurrent(ctx, seedOwnerID, activity.Query{Search: "Release hands"})
 	if err != nil {
-		t.Fatalf("ListCurrent() progression search error = %v", err)
+		t.Fatalf("ListCurrent() coaching search error = %v", err)
 	}
 	if len(searchResults) == 0 {
-		t.Fatal("ListCurrent() progression search returned no seeded activity")
+		t.Fatal("ListCurrent() coaching search returned no seeded activity")
 	}
 	for _, item := range searchResults {
 		if item.OwnerID != seedOwnerID {
@@ -254,14 +250,14 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindCurrent() seeded detail error = %v", err)
 	}
-	if seededDetail.Title != library.Activities[0].Title || len(seededDetail.Progressions) != len(library.Activities[0].Progressions) {
+	if seededDetail.Title != library.Activities[0].Title || seededDetail.ContentMarkdown != library.Activities[0].ContentMarkdown {
 		t.Fatalf("FindCurrent() detail = %+v", seededDetail)
 	}
-	created, err := repository.Create(ctx, ownerID, activity.Input{Title: "User activity", DurationSeconds: intPointer(300), Phase: "Warmup", Theme: "Passing", Tags: []string{"ball", "handling"}, Progressions: []activity.ProgressionInput{{Title: "Harder", ContentMarkdown: "Add pressure."}}})
+	created, err := repository.Create(ctx, ownerID, activity.Input{Title: "User activity", DurationSeconds: intPointer(300), Phase: "Warmup", Theme: "Passing", Tags: []string{"ball", "handling"}, ContentMarkdown: "Add pressure."})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
-	if created.Revision != 1 || created.Phase != "Warmup" || len(created.Tags) != 2 || len(created.Progressions) != 1 {
+	if created.Revision != 1 || created.Phase != "Warmup" || len(created.Tags) != 2 {
 		t.Fatalf("Create() result = %+v", created)
 	}
 	minimum, maximum := 240, 360
@@ -277,7 +273,7 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update() error = %v", err)
 	}
-	if updated.ID != created.ID || updated.Revision != 2 || updated.Title != "Renamed activity" || len(updated.Progressions) != 0 {
+	if updated.ID != created.ID || updated.Revision != 2 || updated.Title != "Renamed activity" {
 		t.Fatalf("Update() result = %+v", updated)
 	}
 	if _, err := repository.Update(ctx, ownerID, created.ID, created.Revision, activity.Input{Title: "Stale overwrite"}); !errors.Is(err, activity.ErrConflict) {
@@ -287,13 +283,13 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if err != nil || current.Title != "Renamed activity" || current.Revision != 2 {
 		t.Fatalf("current activity after stale update = %+v, error = %v", current, err)
 	}
-	draftInput := activity.Input{Title: "Stale submitted title", Summary: "Exact submitted summary", ContentMarkdown: "Exact submitted content", Tags: []string{"recovered"}, Progressions: []activity.ProgressionInput{{Title: "Harder", ContentMarkdown: "Exact progression"}}}
+	draftInput := activity.Input{Title: "Stale submitted title", Summary: "Exact submitted summary", ContentMarkdown: "Exact submitted content", Tags: []string{"recovered"}}
 	draft, err := repository.SaveRecoveryDraft(ctx, ownerID, created.ID, created.Revision, draftInput)
 	if err != nil {
 		t.Fatalf("SaveRecoveryDraft() error = %v", err)
 	}
 	loadedDraft, err := repository.FindRecoveryDraft(ctx, ownerID, draft.ID)
-	if err != nil || loadedDraft.ActivityID != created.ID || loadedDraft.BaseRevision != created.Revision || loadedDraft.Input.Title != draftInput.Title || loadedDraft.Input.ContentMarkdown != draftInput.ContentMarkdown || len(loadedDraft.Input.Progressions) != 1 || loadedDraft.Input.Progressions[0].ContentMarkdown != "Exact progression" {
+	if err != nil || loadedDraft.ActivityID != created.ID || loadedDraft.BaseRevision != created.Revision || loadedDraft.Input.Title != draftInput.Title || loadedDraft.Input.ContentMarkdown != draftInput.ContentMarkdown {
 		t.Fatalf("FindRecoveryDraft() = %+v, error = %v", loadedDraft, err)
 	}
 	if _, err := repository.FindRecoveryDraft(ctx, "55555555-5555-4555-8555-555555555555", draft.ID); !errors.Is(err, activity.ErrNotFound) {
@@ -316,7 +312,7 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 		t.Fatalf("stale Archive() error = %v, want conflict", err)
 	}
 	archived, err := repository.Archive(ctx, ownerID, created.ID, current.Revision)
-	if err != nil || !archived.Archived || archived.Revision != 3 || archived.Title != current.Title || len(archived.Progressions) != len(current.Progressions) {
+	if err != nil || !archived.Archived || archived.Revision != 3 || archived.Title != current.Title {
 		t.Fatalf("Archive() result = %+v, error = %v", archived, err)
 	}
 	if results, err := repository.ListCurrent(ctx, ownerID, activity.Query{Search: "Renamed activity"}); err != nil || len(results) != 0 {
@@ -362,9 +358,9 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 		t.Fatalf("session Update() = %+v, error = %v", updatedSession, err)
 	}
 	snapshotSource, err := repository.Update(ctx, ownerID, restored.ID, restored.Revision, activity.Input{
-		Title: "Snapshot source", Summary: "Coherent recommendation", ContentMarkdown: "## Setup\nUse the whole space.",
+		Title: "Snapshot source", Summary: "Coherent recommendation",
 		DurationSeconds: intPointer(90), Phase: "Warmup", Theme: "Handling", Tags: []string{"ball", "scan"},
-		Progressions: []activity.ProgressionInput{{Title: "Add pressure", ContentMarkdown: "Close the space.", DurationSeconds: intPointer(30)}},
+		ContentMarkdown: "## Setup\nUse the whole space.\n\n## Progression: Add pressure\nClose the space.",
 	})
 	if err != nil {
 		t.Fatalf("prepare snapshot source: %v", err)
@@ -380,8 +376,7 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	placement := secondSnapshot.Blocks[0].Placements[0]
 	if placement.SourceActivityID != snapshotSource.ID || placement.SourceActivityRevision != snapshotSource.Revision || placement.SourceIdentity != "" ||
 		placement.Title != snapshotSource.Title || placement.Summary != snapshotSource.Summary || placement.ContentMarkdown != snapshotSource.ContentMarkdown ||
-		placement.RecommendedDurationSeconds == nil || *placement.RecommendedDurationSeconds != 90 || placement.Phase != snapshotSource.Phase || placement.Theme != snapshotSource.Theme || !slices.Equal(placement.Tags, snapshotSource.Tags) ||
-		len(placement.Progressions) != 1 || placement.Progressions[0].ContentMarkdown != snapshotSource.Progressions[0].ContentMarkdown || placement.Progressions[0].RecommendedDurationSeconds == nil || *placement.Progressions[0].RecommendedDurationSeconds != 30 {
+		placement.RecommendedDurationSeconds == nil || *placement.RecommendedDurationSeconds != 90 || placement.Phase != snapshotSource.Phase || placement.Theme != snapshotSource.Theme || !slices.Equal(placement.Tags, snapshotSource.Tags) {
 		t.Fatalf("placement snapshot = %+v, want coherent copy of %+v", placement, snapshotSource)
 	}
 	if err := runtime.Exec("UPDATE curu.session_activity_placements SET title = 'Plan-local adaptation' WHERE id = ?", placement.ID).Error; err != nil {
@@ -642,7 +637,7 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 		t.Fatalf("duplicated block = %+v, source block = %+v", duplicate.Blocks[0], duplicateSource.Blocks[0])
 	}
 	duplicatePlacement, sourcePlacement := duplicate.Blocks[0].Placements[0], duplicateSource.Blocks[0].Placements[0]
-	if duplicatePlacement.ID == sourcePlacement.ID || duplicatePlacement.SourceActivityID != sourcePlacement.SourceActivityID || duplicatePlacement.SourceActivityRevision != sourcePlacement.SourceActivityRevision || duplicatePlacement.Title != sourcePlacement.Title || duplicatePlacement.ContentMarkdown != sourcePlacement.ContentMarkdown || duplicatePlacement.LocalNotes != "Copied local note" || duplicatePlacement.DurationSeconds == nil || *duplicatePlacement.DurationSeconds != 75 || !slices.Equal(duplicatePlacement.Tags, sourcePlacement.Tags) || len(duplicatePlacement.Progressions) != len(sourcePlacement.Progressions) || duplicatePlacement.Progressions[0].ID == sourcePlacement.Progressions[0].ID || duplicatePlacement.Progressions[0].ContentMarkdown != sourcePlacement.Progressions[0].ContentMarkdown {
+	if duplicatePlacement.ID == sourcePlacement.ID || duplicatePlacement.SourceActivityID != sourcePlacement.SourceActivityID || duplicatePlacement.SourceActivityRevision != sourcePlacement.SourceActivityRevision || duplicatePlacement.Title != sourcePlacement.Title || duplicatePlacement.ContentMarkdown != sourcePlacement.ContentMarkdown || duplicatePlacement.LocalNotes != "Copied local note" || duplicatePlacement.DurationSeconds == nil || *duplicatePlacement.DurationSeconds != 75 || !slices.Equal(duplicatePlacement.Tags, sourcePlacement.Tags) {
 		t.Fatalf("duplicated placement = %+v, source placement = %+v", duplicatePlacement, sourcePlacement)
 	}
 	changedDuplicate, err := sessions.Update(ctx, ownerID, duplicate.ID, duplicate.Revision, session.Input{Title: "Independent copy", Blocks: []session.BlockInput{{ID: duplicate.Blocks[0].ID, Name: "Changed copy block", Placements: []session.PlacementInput{{ID: duplicatePlacement.ID, LocalNotes: "Changed copy note"}}}, {ID: duplicate.Blocks[1].ID, Name: duplicate.Blocks[1].Name}}})
@@ -671,7 +666,7 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 		t.Fatalf("template aggregate = %+v, source = %+v", reusable, duplicateSource)
 	}
 	templatePlacement, templateBlock := reusable.Blocks[0].Placements[0], reusable.Blocks[0]
-	if templateBlock.ID == duplicateSource.Blocks[0].ID || templateBlock.Notes != "" || templateBlock.Intent != duplicateSource.Blocks[0].Intent || templateBlock.ObservationLens != duplicateSource.Blocks[0].ObservationLens || templatePlacement.ID == sourcePlacement.ID || templatePlacement.LocalNotes != "" || templatePlacement.DurationSeconds == nil || *templatePlacement.DurationSeconds != 75 || templatePlacement.ContentMarkdown != sourcePlacement.ContentMarkdown || templatePlacement.Progressions[0].ID == sourcePlacement.Progressions[0].ID {
+	if templateBlock.ID == duplicateSource.Blocks[0].ID || templateBlock.Notes != "" || templateBlock.Intent != duplicateSource.Blocks[0].Intent || templateBlock.ObservationLens != duplicateSource.Blocks[0].ObservationLens || templatePlacement.ID == sourcePlacement.ID || templatePlacement.LocalNotes != "" || templatePlacement.DurationSeconds == nil || *templatePlacement.DurationSeconds != 75 || templatePlacement.ContentMarkdown != sourcePlacement.ContentMarkdown {
 		t.Fatalf("template deep copy = %+v, source block = %+v", templateBlock, duplicateSource.Blocks[0])
 	}
 	if sessionItems, err := sessions.List(ctx, ownerID, false); err != nil || slices.ContainsFunc(sessionItems, func(item session.Summary) bool { return item.ID == reusable.ID }) {
@@ -726,7 +721,7 @@ func TestPostgresMigrationAndRuntimeRestrictions(t *testing.T) {
 	if instantiatedBlock.ID == updatedTemplate.Blocks[0].ID || instantiatedBlock.Position != updatedTemplate.Blocks[0].Position || instantiatedBlock.Notes != "" || instantiatedBlock.ObservationLens != updatedTemplate.Blocks[0].ObservationLens || instantiatedBlock.AllocationSeconds == nil || *instantiatedBlock.AllocationSeconds != 420 {
 		t.Fatalf("instantiated block = %+v, template block = %+v", instantiatedBlock, updatedTemplate.Blocks[0])
 	}
-	if instantiatedPlacement.ID == updatedTemplate.Blocks[0].Placements[0].ID || instantiatedPlacement.LocalNotes != "" || instantiatedPlacement.DurationSeconds == nil || *instantiatedPlacement.DurationSeconds != 90 || instantiatedPlacement.ContentMarkdown != updatedTemplate.Blocks[0].Placements[0].ContentMarkdown || instantiatedPlacement.SourceActivityID != updatedTemplate.Blocks[0].Placements[0].SourceActivityID || instantiatedPlacement.Progressions[0].ID == updatedTemplate.Blocks[0].Placements[0].Progressions[0].ID {
+	if instantiatedPlacement.ID == updatedTemplate.Blocks[0].Placements[0].ID || instantiatedPlacement.LocalNotes != "" || instantiatedPlacement.DurationSeconds == nil || *instantiatedPlacement.DurationSeconds != 90 || instantiatedPlacement.ContentMarkdown != updatedTemplate.Blocks[0].Placements[0].ContentMarkdown || instantiatedPlacement.SourceActivityID != updatedTemplate.Blocks[0].Placements[0].SourceActivityID {
 		t.Fatalf("instantiated placement = %+v, template placement = %+v", instantiatedPlacement, updatedTemplate.Blocks[0].Placements[0])
 	}
 	changedInstantiation, err := sessions.Update(ctx, ownerID, instantiated.ID, instantiated.Revision, session.Input{Title: "Occurrence edited", GroupContext: "U13 festival", Blocks: []session.BlockInput{{ID: instantiatedBlock.ID, Name: "Occurrence block", Notes: "Wet pitch", Placements: []session.PlacementInput{{ID: instantiatedPlacement.ID, LocalNotes: "Pair Jamie"}}}, {ID: instantiated.Blocks[1].ID, Name: instantiated.Blocks[1].Name}}})
@@ -859,14 +854,6 @@ func loadSeedFixture(db *gorm.DB, ownerID string, library seed.Library) error {
 				VALUES (?, ?, ?, ?, ?, ?, ?)`, activity.ID, ownerID, activity.SourceIdentity, activity.Title,
 				activity.Summary, activity.ContentMarkdown, activity.DurationSeconds).Error; err != nil {
 				return err
-			}
-			for _, progression := range activity.Progressions {
-				if err := tx.Exec(`INSERT INTO curu.activity_progressions
-					(id, activity_id, position, title, content_markdown, duration_seconds)
-					VALUES (?, ?, ?, ?, ?, ?)`, progression.ID, activity.ID, progression.Position,
-					progression.Title, progression.ContentMarkdown, progression.DurationSeconds).Error; err != nil {
-					return err
-				}
 			}
 		}
 		return nil

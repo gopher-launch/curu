@@ -57,7 +57,6 @@ func TestPostgresDatasetInitialization(t *testing.T) {
 		"GRANT SELECT ON curu.schema_migrations TO " + initializerRole,
 		"GRANT SELECT, INSERT ON curu.dataset_initializations TO " + initializerRole,
 		"GRANT SELECT, INSERT ON curu.activities TO " + initializerRole,
-		"GRANT INSERT ON curu.activity_progressions TO " + initializerRole,
 	} {
 		if err := admin.Exec(statement).Error; err != nil {
 			t.Fatalf("grant initializer privilege: %v", err)
@@ -87,7 +86,7 @@ func TestPostgresDatasetInitialization(t *testing.T) {
 	if _, err := initialization.InitializeSeed(ctx, initializer, ownerID, library); !errors.Is(err, initialization.ErrDatasetNotEmpty) {
 		t.Fatalf("InitializeSeed(non-empty) error = %v, want ErrDatasetNotEmpty", err)
 	}
-	assertCounts(t, admin, 1, 0, 0)
+	assertCounts(t, admin, 1, 0)
 	if err := admin.Exec("DELETE FROM curu.activities").Error; err != nil {
 		t.Fatalf("clear non-empty fixture: %v", err)
 	}
@@ -102,7 +101,7 @@ func TestPostgresDatasetInitialization(t *testing.T) {
 	if _, err := initialization.InitializeSeed(ctx, initializer, ownerID, library); err == nil {
 		t.Fatal("InitializeSeed(failure fixture) error = nil")
 	}
-	assertCounts(t, admin, 0, 0, 0)
+	assertCounts(t, admin, 0, 0)
 	if err := admin.Exec("ALTER TABLE curu.activities DROP CONSTRAINT initialization_failure_fixture").Error; err != nil {
 		t.Fatalf("drop failure fixture: %v", err)
 	}
@@ -115,7 +114,7 @@ func TestPostgresDatasetInitialization(t *testing.T) {
 	if err != nil || repeatedEmpty.Outcome != initialization.OutcomeAlreadyInitialized {
 		t.Fatalf("repeated InitializeEmpty() = %+v, %v", repeatedEmpty, err)
 	}
-	assertCounts(t, admin, 0, 0, 1)
+	assertCounts(t, admin, 0, 1)
 
 	// Reset only the disposable fixture so the same check can exercise fresh
 	// seeded initialization and its concurrent retry behavior.
@@ -156,7 +155,7 @@ func TestPostgresDatasetInitialization(t *testing.T) {
 	if initialized != 1 || noOp != 1 {
 		t.Fatalf("concurrent outcomes initialized/no-op = %d/%d, want 1/1", initialized, noOp)
 	}
-	assertCounts(t, admin, seed.ExpectedActivities, seed.ExpectedProgressions, 1)
+	assertCounts(t, admin, seed.ExpectedActivities, 1)
 
 	const editedTitle = "Coach-edited activity"
 	if err := admin.Exec(`UPDATE curu.activities SET title = ?, revision = revision + 1
@@ -194,14 +193,13 @@ func TestPostgresDatasetInitialization(t *testing.T) {
 	if err := database.CheckCompatibility(ctx, initializer); err != nil {
 		t.Fatalf("database.CheckCompatibility() after initialization error = %v", err)
 	}
-	assertCounts(t, admin, seed.ExpectedActivities, seed.ExpectedProgressions, 1)
+	assertCounts(t, admin, seed.ExpectedActivities, 1)
 }
 
-func assertCounts(t *testing.T, db *gorm.DB, activities, progressions, initializations int) {
+func assertCounts(t *testing.T, db *gorm.DB, activities, initializations int) {
 	t.Helper()
 	for query, expected := range map[string]int{
 		"SELECT count(*) FROM curu.activities":              activities,
-		"SELECT count(*) FROM curu.activity_progressions":   progressions,
 		"SELECT count(*) FROM curu.dataset_initializations": initializations,
 	} {
 		var actual int

@@ -253,7 +253,7 @@ func TestRecoveryDraftPreservesSnapshotsAndAppliesSubmittedMove(t *testing.T) {
 	blockOne, blockTwo := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 	placementID := "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 	snapshot := Session{ID: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", OwnerID: ownerID, Revision: 4, Title: "Original", Blocks: []Block{
-		{ID: blockOne, Name: "Arrival", Placements: []Placement{{ID: placementID, Title: "Copied title", ContentMarkdown: "Exact copied instructions", Progressions: []PlacementProgression{{Title: "Harder", ContentMarkdown: "Exact progression"}}}}},
+		{ID: blockOne, Name: "Arrival", Placements: []Placement{{ID: placementID, Title: "Copied title", ContentMarkdown: "Exact copied instructions"}}},
 		{ID: blockTwo, Name: "Warmup"},
 	}}
 	duration := 75
@@ -269,7 +269,7 @@ func TestRecoveryDraftPreservesSnapshotsAndAppliesSubmittedMove(t *testing.T) {
 		t.Fatalf("recovered plan = %+v", store.item)
 	}
 	got := store.item.Blocks[1].Placements[0]
-	if got.Title != "Copied title" || got.ContentMarkdown != "Exact copied instructions" || got.LocalNotes != "Submitted note" || got.DurationSeconds == nil || *got.DurationSeconds != 75 || len(got.Progressions) != 1 || got.Progressions[0].ContentMarkdown != "Exact progression" {
+	if got.Title != "Copied title" || got.ContentMarkdown != "Exact copied instructions" || got.LocalNotes != "Submitted note" || got.DurationSeconds == nil || *got.DurationSeconds != 75 {
 		t.Fatalf("recovered placement = %+v", got)
 	}
 }
@@ -280,7 +280,7 @@ func TestRecoveryDraftMoveToRemovedTargetRetainsPlacement(t *testing.T) {
 	blockOne, removedTarget := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 	placementID := "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 	snapshot := Session{ID: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", OwnerID: ownerID, Revision: 8, Title: "Original", Blocks: []Block{
-		{ID: blockOne, Name: "Arrival", Placements: []Placement{{ID: placementID, Title: "Copied title", ContentMarkdown: "Exact copied instructions", LocalNotes: "Original note", Progressions: []PlacementProgression{{Title: "Harder", ContentMarkdown: "Exact progression"}}}}},
+		{ID: blockOne, Name: "Arrival", Placements: []Placement{{ID: placementID, Title: "Copied title", ContentMarkdown: "Exact copied instructions", LocalNotes: "Original note"}}},
 		{ID: removedTarget, Name: "Removed target"},
 	}}
 	duration := 45
@@ -298,7 +298,7 @@ func TestRecoveryDraftMoveToRemovedTargetRetainsPlacement(t *testing.T) {
 		t.Fatalf("recovered plan lost placement: %+v", store.item)
 	}
 	got := store.item.Blocks[0].Placements[0]
-	if got.ID != placementID || got.ContentMarkdown != "Exact copied instructions" || got.LocalNotes != "Submitted note" || got.DurationSeconds == nil || *got.DurationSeconds != 45 || len(got.Progressions) != 1 {
+	if got.ID != placementID || got.ContentMarkdown != "Exact copied instructions" || got.LocalNotes != "Submitted note" || got.DurationSeconds == nil || *got.DurationSeconds != 45 {
 		t.Fatalf("retained placement = %+v", got)
 	}
 }

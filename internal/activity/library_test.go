@@ -70,7 +70,7 @@ func TestLibraryCreateValidatesAndNormalizesEditableContent(t *testing.T) {
 	store := &fakeStore{item: Activity{ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", OwnerID: testOwnerID}}
 	library, principal := newTestLibrary(t, store)
 	duration := 90
-	_, err := library.Create(context.Background(), principal, Input{Title: "  Passing  ", Tags: []string{" Handling ", "handling"}, Progressions: []ProgressionInput{{ContentMarkdown: "Harder"}}, DurationSeconds: &duration})
+	_, err := library.Create(context.Background(), principal, Input{Title: "  Passing  ", Tags: []string{" Handling ", "handling"}, DurationSeconds: &duration})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}

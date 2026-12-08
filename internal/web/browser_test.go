@@ -883,7 +883,6 @@ func TestSessionValidationThenConflictSavesCompleteRecoveryCopy(t *testing.T) {
 			ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Validation race", Revision: 7,
 			Blocks: []session.Block{{ID: blockID, Name: "Warmup", Placements: []session.Placement{{
 				ID: placementID, Title: "Copied activity", ContentMarkdown: "Exact copied instructions", DurationSeconds: &duration, LocalNotes: "Original note",
-				Progressions: []session.PlacementProgression{{Title: "Harder", ContentMarkdown: "Exact progression"}},
 			}}}},
 		},
 		updateErr: session.ErrConflict,
@@ -942,7 +941,7 @@ func TestSessionValidationThenConflictSavesCompleteRecoveryCopy(t *testing.T) {
 		t.Fatalf("saved recovery allocation = %v", planner.input.AllocationSeconds)
 	}
 	got := planner.savedSnapshot.Blocks[0].Placements[0]
-	if got.ContentMarkdown != "Exact copied instructions" || got.DurationSeconds == nil || *got.DurationSeconds != duration || len(got.Progressions) != 1 || got.Progressions[0].ContentMarkdown != "Exact progression" {
+	if got.ContentMarkdown != "Exact copied instructions" || got.DurationSeconds == nil || *got.DurationSeconds != duration {
 		t.Fatalf("saved recovery placement = %+v", got)
 	}
 }

@@ -113,7 +113,7 @@ Recovery drafts preserve attempted user content separately from authoritative re
 ## CURU-035 — Give new activities a coaching-content starting structure
 
 - Kind: task
-- Status: planned
+- Status: ready
 - Priority: medium
 - Parent: none
 

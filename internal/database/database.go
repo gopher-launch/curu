@@ -147,15 +147,7 @@ func grantRuntimeAccess(tx *gorm.DB, role string) error {
 		"GRANT SELECT, INSERT, UPDATE ON curu.activities TO " + quoted,
 		"GRANT SELECT ON curu.dataset_initializations TO " + quoted,
 	}
-	// The progression tables were removed by CURU-036. Keep this conditional
-	// shape for forward-migration fixtures that may stop before the drop.
 	var exists bool
-	if err := tx.Raw("SELECT to_regclass('curu.activity_progressions') IS NOT NULL").Scan(&exists).Error; err != nil {
-		return fmt.Errorf("inspect progression table: %w", err)
-	}
-	if exists {
-		statements = append(statements, "GRANT SELECT, INSERT, UPDATE, DELETE ON curu.activity_progressions TO "+quoted)
-	}
 	if err := tx.Raw("SELECT to_regclass('curu.session_recovery_drafts') IS NOT NULL").Scan(&exists).Error; err != nil {
 		return fmt.Errorf("inspect session recovery draft table: %w", err)
 	}
@@ -181,12 +173,6 @@ func grantRuntimeAccess(tx *gorm.DB, role string) error {
 	}
 	if exists {
 		statements = append(statements, "GRANT SELECT, INSERT, UPDATE, DELETE ON curu.session_activity_placements TO "+quoted)
-		if err := tx.Raw("SELECT to_regclass('curu.session_placement_progressions') IS NOT NULL").Scan(&exists).Error; err != nil {
-			return fmt.Errorf("inspect legacy placement progression table: %w", err)
-		}
-		if exists {
-			statements = append(statements, "GRANT SELECT, INSERT, UPDATE, DELETE ON curu.session_placement_progressions TO "+quoted)
-		}
 	}
 	for _, statement := range statements {
 		if err := tx.Exec(statement).Error; err != nil {

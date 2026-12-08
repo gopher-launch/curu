@@ -36,21 +36,9 @@ type activityRow struct {
 	Theme           string
 	Tags            pq.StringArray `gorm:"type:text[]"`
 	Revision        int64
-	Progressions    []progressionRow `gorm:"foreignKey:ActivityID"`
 }
 
 func (activityRow) TableName() string { return "curu.activities" }
-
-type progressionRow struct {
-	ID              string
-	ActivityID      string
-	Position        int
-	Title           string
-	ContentMarkdown string
-	DurationSeconds *int
-}
-
-func (progressionRow) TableName() string { return "curu.activity_progressions" }
 
 func (r *ActivityRepository) ListCurrent(ctx context.Context, ownerID string, query activity.Query) ([]activity.Summary, error) {
 	return r.list(ctx, ownerID, query, false)

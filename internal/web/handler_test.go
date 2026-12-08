@@ -444,7 +444,6 @@ func TestSessionDetailRendersPlacementSnapshotWithoutLibraryLookup(t *testing.T)
 		Blocks: []session.Block{{Name: "Warmup", Placements: []session.Placement{{
 			Title: "Copied activity", Summary: "Saved summary", ContentMarkdown: "Use **cones**.\n\n<script>unsafe</script>", RecommendedDurationSeconds: &duration, DurationSeconds: &planDuration, LocalNotes: "Watch the defensive line",
 			Phase: "Arrival", Theme: "Scanning", Tags: []string{"ball"},
-			Progressions: []session.PlacementProgression{{Title: "Harder", ContentMarkdown: "Add pressure."}},
 		}}}},
 	}}
 	library := &fakeActivityLibrary{err: errors.New("library must not be queried")}
@@ -486,7 +485,6 @@ func TestPhoneSessionReaderWalksCompleteReferencePlan(t *testing.T) {
 				Summary:         "Compact field cue",
 				ContentMarkdown: "Keep the group moving and scan for support.",
 				DurationSeconds: &duration,
-				Progressions:    []session.PlacementProgression{{Title: "Progress", ContentMarkdown: "Add pressure when ready."}},
 			}
 		}
 		return items
@@ -1079,7 +1077,7 @@ func TestActivityCreateExplicitSaveAndEditReopen(t *testing.T) {
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/edit?saved=1" {
 		t.Fatalf("create response = %d, location %q, body %q", response.Code, response.Header().Get("Location"), response.Body.String())
 	}
-	if library.input.Title != "Renamed" || library.input.DurationSeconds == nil || *library.input.DurationSeconds != 95 || len(library.input.Progressions) != 0 || len(library.input.Tags) != 2 {
+	if library.input.Title != "Renamed" || library.input.DurationSeconds == nil || *library.input.DurationSeconds != 95 || len(library.input.Tags) != 2 {
 		t.Fatalf("create input = %+v", library.input)
 	}
 
@@ -1148,7 +1146,7 @@ func TestLegacyProgressionDurationTotalConvertsToDurationFields(t *testing.T) {
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusSeeOther || library.input.DurationSeconds != nil || len(library.input.Progressions) != 0 {
+	if response.Code != http.StatusSeeOther || library.input.DurationSeconds != nil {
 		t.Fatalf("legacy duration response=%d input=%+v", response.Code, library.input)
 	}
 }
@@ -1311,7 +1309,7 @@ func TestActivityConflictRecoveryDraftSaveReopenAndDiscard(t *testing.T) {
 	library := &fakeActivityLibrary{
 		updateErr: activity.ErrConflict,
 		draft: activity.RecoveryDraft{ID: draftID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ActivityID: activityID, BaseRevision: 3,
-			Input: activity.Input{Title: "Submitted", Summary: "Private summary", ContentMarkdown: "Exact unsaved notes", Progressions: []activity.ProgressionInput{{Title: "Harder", ContentMarkdown: "Recovered progression"}}}},
+			Input: activity.Input{Title: "Submitted", Summary: "Private summary", ContentMarkdown: "Exact unsaved notes"}},
 	}
 	handler := newTestHandlerWithLibrary(t, library)
 	cookie := csrfCookie(t, handler)
@@ -1330,7 +1328,7 @@ func TestActivityConflictRecoveryDraftSaveReopenAndDiscard(t *testing.T) {
 	if saveResponse.Code != http.StatusSeeOther || saveResponse.Header().Get("Location") != "/recovery-drafts/"+draftID+"?saved=1" {
 		t.Fatalf("draft save response = %d, location %q, body %q", saveResponse.Code, saveResponse.Header().Get("Location"), saveResponse.Body.String())
 	}
-	if library.operation != "save-draft" || library.id != activityID || library.revision != 3 || library.input.ContentMarkdown != "Exact unsaved notes" || len(library.input.Progressions) != 0 {
+	if library.operation != "save-draft" || library.id != activityID || library.revision != 3 || library.input.ContentMarkdown != "Exact unsaved notes" {
 		t.Fatalf("saved draft call = %q/%q/%d/%+v", library.operation, library.id, library.revision, library.input)
 	}
 
@@ -1770,12 +1768,6 @@ func persistedActivity(id, ownerID string, revision int64, input activity.Input)
 		ID: id, OwnerID: ownerID, Revision: revision, Title: input.Title, Summary: input.Summary,
 		ContentMarkdown: input.ContentMarkdown, DurationSeconds: input.DurationSeconds,
 		Phase: input.Phase, Theme: input.Theme, Tags: append([]string(nil), input.Tags...),
-	}
-	for position, progression := range input.Progressions {
-		item.Progressions = append(item.Progressions, activity.Progression{
-			Position: position, Title: progression.Title, ContentMarkdown: progression.ContentMarkdown,
-			DurationSeconds: progression.DurationSeconds,
-		})
 	}
 	return item
 }

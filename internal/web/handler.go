@@ -202,32 +202,19 @@ type activitySummaryView struct {
 	Href                                string
 }
 
-type progressionView struct {
-	Position int
-	Title    string
-	Content  template.HTML
-	Duration string
-}
-
 type activityDetailData struct {
 	pageData
-	ID           string
-	Title        string
-	Summary      string
-	Content      template.HTML
-	Duration     string
-	Phase        string
-	Theme        string
-	Tags         []string
-	Progressions []progressionView
-	Revision     int64
-	Archived     bool
-	BackURL      string
-}
-
-type progressionFormView struct {
-	Title, ContentMarkdown                                   string
-	DurationHours, DurationMinutes, DurationRemainderSeconds string
+	ID       string
+	Title    string
+	Summary  string
+	Content  template.HTML
+	Duration string
+	Phase    string
+	Theme    string
+	Tags     []string
+	Revision int64
+	Archived bool
+	BackURL  string
 }
 
 type activityFormData struct {
@@ -236,7 +223,6 @@ type activityFormData struct {
 	ID, Title, Summary, ContentMarkdown                      string
 	DurationHours, DurationMinutes, DurationRemainderSeconds string
 	Phase, Theme, Tags, Revision                             string
-	Progressions                                             []progressionFormView
 	Conflict, RecoveryDraft                                  bool
 	DraftAction, DraftID, SourceActivityID                   string
 }

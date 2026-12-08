@@ -56,12 +56,6 @@ type Placement struct {
 	LocalNotes                           string
 	Phase, Theme                         string
 	Tags                                 []string
-	Progressions                         []PlacementProgression
-}
-type PlacementProgression struct {
-	ID, Title, ContentMarkdown string
-	Position                   int
-	RecommendedDurationSeconds *int
 }
 type Input struct {
 	Title, GroupContext, Intent string

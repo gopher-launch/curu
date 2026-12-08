@@ -41,7 +41,6 @@ type sessionPlacementView struct {
 	Phase, Theme                                              string
 	Content                                                   template.HTML
 	Tags                                                      []string
-	Progressions                                              []progressionView
 }
 type sessionDetailData struct {
 	pageData
