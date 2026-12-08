@@ -830,7 +830,7 @@ func durationFormParts(seconds *int) (hours, minutes, remainder string) {
 
 func (h *handler) redirectSaved(w http.ResponseWriter, r *http.Request, id string) {
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, "/activities/"+id+"/edit?saved=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/activities/"+id, http.StatusSeeOther)
 }
 
 func (h *handler) renderStatus(w http.ResponseWriter, name string, data any, status int) {

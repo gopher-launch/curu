@@ -1074,7 +1074,7 @@ func TestActivityCreateExplicitSaveAndEditReopen(t *testing.T) {
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/edit?saved=1" {
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" {
 		t.Fatalf("create response = %d, location %q, body %q", response.Code, response.Header().Get("Location"), response.Body.String())
 	}
 	if library.input.Title != "Renamed" || library.input.DurationSeconds == nil || *library.input.DurationSeconds != 95 || len(library.input.Tags) != 2 {
@@ -1085,9 +1085,38 @@ func TestActivityCreateExplicitSaveAndEditReopen(t *testing.T) {
 	reopen.Header.Set("Authorization", "Bearer owner")
 	reopened := httptest.NewRecorder()
 	handler.ServeHTTP(reopened, reopen)
-	for _, wanted := range []string{"Saved.", `value="Renamed"`, `name="revision" value="1"`, "Unsaved changes.", `href="/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb">View saved activity</a>`, `href="/activities">Activities</a>`} {
+	for _, wanted := range []string{`<h1>Renamed</h1>`, "Useful", "Setup", `href="/activities">Activities</a>`} {
 		if !strings.Contains(reopened.Body.String(), wanted) {
-			t.Errorf("reopened editor omitted %q: %q", wanted, reopened.Body.String())
+			t.Errorf("saved activity detail omitted %q: %q", wanted, reopened.Body.String())
+		}
+	}
+}
+
+func TestSessionCreateRedirectsToSavedDetail(t *testing.T) {
+	t.Parallel()
+	const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	planner := &fakeSessionPlanner{item: session.Session{ID: id, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "New plan", Revision: 1}}
+	handler := newTestHandlerWithSessions(t, planner)
+	cookie := csrfCookie(t, handler)
+	form := "csrf_token=" + cookie.Value + "&title=New+plan&intent=Keep+the+group+moving"
+	request := httptest.NewRequest(http.MethodPost, "/sessions", strings.NewReader(form))
+	request.Header.Set("Authorization", "Bearer owner")
+	request.Header.Set("Origin", "https://curu.example")
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(cookie)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/sessions/"+id {
+		t.Fatalf("create response = %d, location %q, body %q", response.Code, response.Header().Get("Location"), response.Body.String())
+	}
+
+	detail := httptest.NewRequest(http.MethodGet, response.Header().Get("Location"), nil)
+	detail.Header.Set("Authorization", "Bearer owner")
+	detailResponse := httptest.NewRecorder()
+	handler.ServeHTTP(detailResponse, detail)
+	for _, wanted := range []string{"New plan", "Keep the group moving", `href="/sessions">Sessions</a>`} {
+		if detailResponse.Code != http.StatusOK || !strings.Contains(detailResponse.Body.String(), wanted) {
+			t.Errorf("saved session detail omitted %q: status=%d body=%q", wanted, detailResponse.Code, detailResponse.Body.String())
 		}
 	}
 }

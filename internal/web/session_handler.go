@@ -883,5 +883,5 @@ func annotateSessionFormOrder(blocks []sessionBlockFormView) {
 }
 func (h *handler) redirectSessionSaved(w http.ResponseWriter, r *http.Request, id string) {
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, "/sessions/"+id+"/edit?saved=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/sessions/"+id, http.StatusSeeOther)
 }
