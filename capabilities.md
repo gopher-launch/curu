@@ -1,5 +1,11 @@
 # Delivered capabilities
 
+## Bounded session activity discovery
+
+- Delivery: CURU-034
+- Session editors now query owner-scoped activity discovery on the server with the existing literal title/summary and exact case-insensitive phase, theme, tag, and inclusive duration semantics. Results are capped at 50 per stable title/id order, expose an accessible empty state and a reachable next page, and retain the selected plan/block/placement context in the in-context picker.
+- Discovery is read-only; adding, replacing, and initial-block placement still use the existing explicit revision-checked placement action, preserving entered session data and owner authorization. Verification: focused session/browser tests, the mandatory Go suite, and `go build ./cmd/curu`; no several-hundred-item disposable deployment or field outcome is claimed.
+
 ## New-activity coaching structure
 
 - Delivery: CURU-035

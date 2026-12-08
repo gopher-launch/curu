@@ -79,8 +79,17 @@ type sessionFormData struct {
 	AttemptedActivityUnavailable                                                                                                                bool
 	Blocks                                                                                                                                      []sessionBlockFormView
 	Activities                                                                                                                                  []activitySummaryView
+	NextOffset                                                                                                                                  int
+	HasMore                                                                                                                                     bool
 	Template                                                                                                                                    bool
 	BasePath                                                                                                                                    string
+}
+
+type sessionActivityDiscoveryData struct {
+	Activities         []activitySummaryView
+	SelectedActivityID string
+	NextOffset         int
+	HasMore            bool
 }
 
 type sessionRecoveryDraftListData struct {
@@ -204,16 +213,15 @@ func (h *handler) editSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := sessionFormFromItem(h.page(r, "Edit "+item.Title+" · Curu"), item)
-	activities, err := h.library.List(r.Context(), principal, activity.Query{})
-	if errors.Is(err, authorization.ErrDenied) {
-		h.deny(w, r, http.StatusForbidden, "authorization_denied")
-		return
-	}
+	activities, err := h.sessionEditorActivities(r.Context(), principal)
 	if err != nil {
 		h.serverError(w, "list activities for session editor", err)
 		return
 	}
-	data.Activities = activitySummaryViews(activities)
+	data.Activities, data.HasMore = pageActivityViews(activities)
+	if data.HasMore {
+		data.NextOffset = sessionActivityPageSize
+	}
 	if r.URL.Query().Get("saved") == "1" {
 		data.Status = "Saved."
 	}
@@ -239,6 +247,40 @@ func (h *handler) editSession(w http.ResponseWriter, r *http.Request) {
 		data.Status = strings.TrimSpace(data.Status + " Saved with timing warnings; review the non-blocking feedback below.")
 	}
 	h.render(w, "session-form", data)
+}
+
+func (h *handler) sessionActivityDiscovery(w http.ResponseWriter, r *http.Request) {
+	principal, ok := PrincipalFromContext(r.Context())
+	if !ok {
+		h.deny(w, r, http.StatusForbidden, "authorization_denied")
+		return
+	}
+	query, err := parseSessionActivityDiscoveryQuery(r.URL.Query())
+	if err != nil {
+		h.rejectInput(w, http.StatusBadRequest)
+		return
+	}
+	items, err := h.library.List(r.Context(), principal, query)
+	if errors.Is(err, activity.ErrInvalidQuery) {
+		h.rejectInput(w, http.StatusBadRequest)
+		return
+	}
+	if errors.Is(err, authorization.ErrDenied) {
+		h.deny(w, r, http.StatusForbidden, "authorization_denied")
+		return
+	}
+	if err != nil {
+		h.serverError(w, "discover activities for session editor", err)
+		return
+	}
+	hasMore := len(items) > sessionActivityPageSize
+	if hasMore {
+		items = items[:sessionActivityPageSize]
+	}
+	h.render(w, "activity-discovery", sessionActivityDiscoveryData{
+		Activities: activitySummaryViews(items), SelectedActivityID: r.URL.Query().Get("selected"),
+		NextOffset: query.Offset + sessionActivityPageSize, HasMore: hasMore,
+	})
 }
 func (h *handler) createSession(w http.ResponseWriter, r *http.Request) {
 	principal, ok := PrincipalFromContext(r.Context())
@@ -423,11 +465,19 @@ func placementActionError(err error) string {
 }
 
 func (h *handler) sessionEditorActivities(ctx context.Context, principal authorization.Principal) ([]activitySummaryView, error) {
-	items, err := h.library.List(ctx, principal, activity.Query{})
+	items, err := h.library.List(ctx, principal, activity.Query{Limit: sessionActivityPageSize + 1})
 	if err != nil {
 		return nil, err
 	}
 	return activitySummaryViews(items), nil
+}
+
+func pageActivityViews(items []activitySummaryView) ([]activitySummaryView, bool) {
+	hasMore := len(items) > sessionActivityPageSize
+	if hasMore {
+		items = items[:sessionActivityPageSize]
+	}
+	return items, hasMore
 }
 
 func activitySummaryViews(items []activity.Summary) []activitySummaryView {

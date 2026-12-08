@@ -8,7 +8,7 @@ updated: 2026-12-08
 
 ## Roadmap status and source
 
-This is the active MVP application backlog. The original roadmap was prepared from `curu-product-roadmap-draft.md` (SHA-256 `e8d6131c6917840ae93e54c303057ce99bd9884b54ff2e8dda9a0ff31e2dc901`). Delivered application scope and task provenance live in `capabilities.md` and repository history. Delivered CURU-001 through CURU-033 and CURU-036, CURU-E001 through CURU-E003, and CURU-F001 through CURU-F008 are removed as backlog entries; their IDs remain reserved and must not be reused. Deployment work remains in `deploy/roadmap.md`.
+This is the active MVP application backlog. The original roadmap was prepared from `curu-product-roadmap-draft.md` (SHA-256 `e8d6131c6917840ae93e54c303057ce99bd9884b54ff2e8dda9a0ff31e2dc901`). Delivered application scope and task provenance live in `capabilities.md` and repository history. Delivered CURU-001 through CURU-034 and CURU-036, CURU-E001 through CURU-E003, and CURU-F001 through CURU-F008 are removed as backlog entries; their IDs remain reserved and must not be reused. Deployment work remains in `deploy/roadmap.md`.
 
 Chris has decided during active MVP development that separate progression fields/rows are not the correct activity model. Progression guidance belongs in Coaching content (Markdown). CURU-036 delivered this correction. The next authoring step is CURU-035's suggested Objective, Setup, Game Play, Performance Factors, and Progressions structure for new activities. The operator reports no remaining deployment or persistent user data beyond seeding; source and disposable fixtures still need honest migration, seed, snapshot, and recovery verification.
 
@@ -75,26 +75,9 @@ Recovery drafts preserve attempted user content separately from authoritative re
 
 ## Active tasks
 
-## CURU-034 — Keep session activity discovery usable as the library grows
-
-- Kind: task
-- Status: planned
-- Priority: medium
-- Parent: none
-- Depends on: none
-
-**Objective:** Address operator finding #10: the session editor currently renders every current activity and hides nonmatches in the DOM, which becomes unwieldy with hundreds of activities.
-
-**Acceptance criteria:**
-
-- Provide bounded, accessible in-context discovery that does not render the whole library into every editor response. Retain the established literal/title/summary and exact classification/duration filter meanings, visible empty results, and selected target/plan context.
-- Keep server-side owner authorization and query bounds; discovery never changes a plan until an explicit revision-checked placement action. Define stable paging or result limits and make additional results reachable.
-
-**Verification:** Focused query, handler, and browser checks with a several-hundred-activity disposable library, including result limits, later-page selection, empty state, owner isolation, and preserved editor context; mandatory Go suite and build.
-
 ## Next task boundary
 
-CURU-034 remains planned for scalable session activity discovery. CURU-036 and CURU-035 are delivered and remain in `capabilities.md`, not the active backlog. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
+CURU-034, CURU-036, and CURU-035 are delivered and remain in `capabilities.md`, not the active backlog. No later application task is selected here. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
 
 ## 2026-11-23 Operator Findings
 

@@ -81,6 +81,12 @@ func (r *ActivityRepository) list(ctx context.Context, ownerID string, filter ac
 	if filter.MaxDurationSeconds != nil {
 		query = query.Where("activities.duration_seconds <= ?", *filter.MaxDurationSeconds)
 	}
+	if filter.Limit > 0 {
+		query = query.Limit(filter.Limit)
+	}
+	if filter.Offset > 0 {
+		query = query.Offset(filter.Offset)
+	}
 	var rows []activityRow
 	if err := query.Order("lower(activities.title), activities.title, activities.id").Scan(&rows).Error; err != nil {
 		return nil, fmt.Errorf("%s: %w", operation, err)

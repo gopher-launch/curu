@@ -46,6 +46,9 @@ type Summary struct {
 type Query struct {
 	Search, Phase, Theme, Tag              string
 	MinDurationSeconds, MaxDurationSeconds *int
+	// Limit and Offset bound a stable discovery page. Zero Limit means unbounded
+	// for callers that need the complete library outside bounded pickers.
+	Limit, Offset int
 }
 
 type Activity struct {
@@ -288,7 +291,7 @@ func (l *Library) list(ctx context.Context, principal authorization.Principal, q
 		!validQueryText(query.Phase, MaxClassification) ||
 		!validQueryText(query.Theme, MaxClassification) ||
 		!validQueryText(query.Tag, MaxTagBytes) ||
-		!validDurationBounds(query.MinDurationSeconds, query.MaxDurationSeconds) {
+		!validDurationBounds(query.MinDurationSeconds, query.MaxDurationSeconds) || query.Limit < 0 || query.Offset < 0 {
 		return nil, ErrInvalidQuery
 	}
 	if err := l.policy.Authorize(principal, authorization.Read, principal.OwnerID); err != nil {

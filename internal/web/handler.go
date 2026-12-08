@@ -145,6 +145,7 @@ func NewHandler(logger *slog.Logger, ready func() bool, authenticator requestAut
 	mux.HandleFunc("GET /sessions/new", h.newSession)
 	mux.HandleFunc("POST /sessions", h.createSession)
 	mux.HandleFunc("GET /sessions/{id}/edit", h.editSession)
+	mux.HandleFunc("GET /sessions/{id}/activity-discovery", h.sessionActivityDiscovery)
 	mux.HandleFunc("POST /sessions/{id}", h.updateSession)
 	mux.HandleFunc("POST /sessions/{id}/placements", h.changeSessionPlacements)
 	mux.HandleFunc("POST /sessions/{id}/recovery-draft", h.saveSessionRecoveryDraft)
@@ -329,6 +330,36 @@ func parseActivityQuery(values url.Values) (activity.Query, error) {
 	return activity.Query{Search: strings.TrimSpace(values.Get("q")), Phase: strings.TrimSpace(values.Get("phase")),
 		Theme: strings.TrimSpace(values.Get("theme")), Tag: strings.TrimSpace(values.Get("tag")),
 		MinDurationSeconds: minimum, MaxDurationSeconds: maximum}, nil
+}
+
+const sessionActivityPageSize = 50
+
+func parseSessionActivityDiscoveryQuery(values url.Values) (activity.Query, error) {
+	allowed := map[string]bool{"q": true, "phase": true, "theme": true, "tag": true, "min_duration": true, "max_duration": true, "offset": true, "selected": true}
+	for name, entries := range values {
+		if !allowed[name] || len(entries) != 1 {
+			return activity.Query{}, activity.ErrInvalidQuery
+		}
+	}
+	base := url.Values{}
+	for _, name := range []string{"q", "phase", "theme", "tag", "min_duration", "max_duration"} {
+		if entries, ok := values[name]; ok {
+			base[name] = entries
+		}
+	}
+	query, err := parseActivityQuery(base)
+	if err != nil {
+		return activity.Query{}, err
+	}
+	if len(values["offset"]) != 1 {
+		return activity.Query{}, activity.ErrInvalidQuery
+	}
+	offset, err := strconv.Atoi(values.Get("offset"))
+	if err != nil || offset < 0 || offset%sessionActivityPageSize != 0 {
+		return activity.Query{}, activity.ErrInvalidQuery
+	}
+	query.Limit, query.Offset = sessionActivityPageSize+1, offset
+	return query, nil
 }
 
 func parseOptionalQueryInt(value string) (*int, error) {
