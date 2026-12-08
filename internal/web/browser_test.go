@@ -368,9 +368,11 @@ func TestBrowserActivityButtonsSubmitDeclaredActionsAndPersistFreshReads(t *test
 	assertBrowserRequest(t, posted, "/activities/"+activityID, http.StatusSeeOther)
 
 	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/activities/"+activityID+"/edit"),
+		chromedp.WaitReady(`input[name="revision"][value="2"]`, chromedp.ByQuery),
 		chromedp.SetValue(`#content-markdown`, "## Changed coaching content", chromedp.ByQuery),
 		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
-		chromedp.WaitReady(`input[name="revision"][value="3"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`article[data-activity-id="`+activityID+`"]`, chromedp.ByQuery),
 	); err != nil {
 		t.Fatalf("edit Markdown through rendered form: %v", err)
 	}
