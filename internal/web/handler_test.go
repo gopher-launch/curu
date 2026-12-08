@@ -1134,6 +1134,38 @@ func TestNewActivityDoesNotAdvertiseSavedDetail(t *testing.T) {
 	}
 }
 
+func TestNewActivityOffersSuggestedCoachingStructure(t *testing.T) {
+	t.Parallel()
+	handler := newTestHandler(t, func() bool { return true })
+	request := httptest.NewRequest(http.MethodGet, "/activities/new", nil)
+	request.Header.Set("Authorization", "Bearer owner")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	body := response.Body.String()
+	if response.Code != http.StatusOK {
+		t.Fatalf("new activity status = %d", response.Code)
+	}
+	for _, wanted := range []string{
+		"coaching-guidance", "Insert suggested structure", "Objective states the outcome",
+		"Setup covers players", "Game Play explains actions and rules", "Performance Factors records cues",
+		"Progressions lists optional changes", `type="button" id="insert-suggested-structure"`,
+		`var suggestedStructure = "## Objective\n\n## Setup\n\n## Game Play\n\n## Performance Factors\n\n## Progressions"`,
+		"structureButton.disabled = coachingContent.value.trim() !== \"\"", "coachingContent.value = suggestedStructure",
+	} {
+		if !strings.Contains(body, wanted) {
+			t.Errorf("new activity form omitted suggested structure behavior %q", wanted)
+		}
+	}
+
+	edit := httptest.NewRequest(http.MethodGet, "/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/edit", nil)
+	edit.Header.Set("Authorization", "Bearer owner")
+	editResponse := httptest.NewRecorder()
+	handler.ServeHTTP(editResponse, edit)
+	if strings.Contains(editResponse.Body.String(), "Insert suggested structure") {
+		t.Fatal("existing activity editor unexpectedly offered new-activity structure insertion")
+	}
+}
+
 func TestSessionEditorLinksToSavedDetailAndWarnsBeforeNavigation(t *testing.T) {
 	t.Parallel()
 	const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"

@@ -223,7 +223,7 @@ type activityFormData struct {
 	ID, Title, Summary, ContentMarkdown                      string
 	DurationHours, DurationMinutes, DurationRemainderSeconds string
 	Phase, Theme, Tags, Revision                             string
-	Conflict, RecoveryDraft                                  bool
+	NewActivity, Conflict, RecoveryDraft                     bool
 	DraftAction, DraftID, SourceActivityID                   string
 }
 
@@ -505,7 +505,7 @@ func (h *handler) parseActionRevision(w http.ResponseWriter, r *http.Request) (i
 }
 
 func (h *handler) newActivity(w http.ResponseWriter, r *http.Request) {
-	h.render(w, "activity-form", activityFormData{pageData: h.page(r, "New activity · Curu"), Heading: "New activity", Action: "/activities", SaveLabel: "Create activity"})
+	h.render(w, "activity-form", activityFormData{pageData: h.page(r, "New activity · Curu"), Heading: "New activity", Action: "/activities", SaveLabel: "Create activity", NewActivity: true})
 }
 
 func (h *handler) editActivity(w http.ResponseWriter, r *http.Request) {
@@ -750,6 +750,7 @@ func (h *handler) parseActivityForm(w http.ResponseWriter, r *http.Request, head
 	data := activityFormData{pageData: h.page(r, heading+" · Curu"), Heading: heading, Action: action, SaveLabel: label,
 		Title: r.PostForm.Get("title"), Summary: r.PostForm.Get("summary"), ContentMarkdown: r.PostForm.Get("content_markdown"),
 		DurationHours: r.PostForm.Get("duration_hours"), DurationMinutes: r.PostForm.Get("duration_minutes"), DurationRemainderSeconds: r.PostForm.Get("duration_seconds_remainder"), Phase: r.PostForm.Get("phase"), Theme: r.PostForm.Get("theme"), Tags: r.PostForm.Get("tags"), Revision: r.PostForm.Get("revision")}
+	data.NewActivity = action == "/activities"
 	// Accept the old field names for deliberately submitted legacy forms, but never render them.
 	if r.PostForm.Get("duration_hours") == "" && r.PostForm.Get("duration_minutes") == "" && r.PostForm.Get("duration_seconds_remainder") == "" && r.PostForm.Get("duration_seconds") != "" {
 		legacySeconds, legacyErr := strconv.Atoi(r.PostForm.Get("duration_seconds"))

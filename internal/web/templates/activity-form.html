@@ -32,6 +32,10 @@
     </fieldset>
 
     <label for="content-markdown">Coaching content (Markdown)</label>
+    {{if .NewActivity}}
+    <p id="coaching-guidance">Use this document for the activity's coaching guidance. Objective states the outcome; Setup covers players, space, equipment, and starting positions; Game Play explains actions and rules; Performance Factors records cues and observable signs; Progressions lists optional changes or added challenges in order.</p>
+    <button type="button" id="insert-suggested-structure">Insert suggested structure</button>
+    {{end}}
     <textarea id="content-markdown" name="content_markdown" maxlength="100000">{{.ContentMarkdown}}</textarea>
 
     <button type="submit">{{.SaveLabel}}</button>
@@ -45,6 +49,22 @@
   {{end}}
   <script>
     var activityForm = document.getElementById("activity-form");
+    var coachingContent = document.getElementById("content-markdown");
+    var structureButton = document.getElementById("insert-suggested-structure");
+    if (structureButton) {
+      var suggestedStructure = "## Objective\n\n## Setup\n\n## Game Play\n\n## Performance Factors\n\n## Progressions";
+      var syncStructureButton = function () {
+        structureButton.disabled = coachingContent.value.trim() !== "";
+      };
+      syncStructureButton();
+      coachingContent.addEventListener("input", syncStructureButton);
+      structureButton.addEventListener("click", function () {
+        if (coachingContent.value.trim() !== "") return;
+        coachingContent.value = suggestedStructure;
+        coachingContent.dispatchEvent(new Event("input", {bubbles: true}));
+        coachingContent.focus();
+      });
+    }
     activityForm.addEventListener("input", function () {
       document.getElementById("save-state").textContent = "Unsaved changes.";
       activityForm.dataset.dirty = "true";

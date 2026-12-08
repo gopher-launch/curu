@@ -92,34 +92,9 @@ Recovery drafts preserve attempted user content separately from authoritative re
 
 **Verification:** Focused query, handler, and browser checks with a several-hundred-activity disposable library, including result limits, later-page selection, empty state, owner isolation, and preserved editor context; mandatory Go suite and build.
 
-## CURU-035 — Give new activities a coaching-content starting structure
-
-- Kind: task
-- Status: ready
-- Priority: medium
-- Parent: none
-- Depends on: none
-
-**Objective:** Respond to operator finding #19 by offering a usable starting structure in the single Coaching content (Markdown) field. CURU-036 has already removed separate progression authoring; this Task adds guidance for writing in that delivered model.
-
-**Product decisions:**
-
-- The suggested top-level coaching sections are, in this order, `## Objective`, `## Setup`, `## Game Play`, `## Performance Factors`, and `## Progressions`. Objective states the coaching outcome; Setup covers players, space, equipment, and starting positions; Game Play explains what participants do and the rules; Performance Factors gives coaching cues and observable signs; Progressions lists optional changes or added challenges in order.
-- These are Markdown headings inside one editable document, not separate fields, schema columns, or a required validation format. Coaches may omit, rename, reorder, or add sections. A progression is ordinary Markdown under `## Progressions`, with an ordered list when sequence matters; its title or duration guidance, if useful, is written in the text. The separate recommended-duration control remains the activity-level recommendation.
-- Do not add a `## Metadata` heading to the new-activity starter: title, summary, duration, and optional classification already have separate controls. Existing seed activities may retain their `## Metadata` and `## Progression N` headings. This Task does not rewrite seed content, existing activities, saved snapshots, templates, or recovery drafts to enforce one presentation style.
-- Offer a clearly labeled **Insert suggested structure** action on the new-activity form. It inserts the five headings only when Coaching content is empty after trimming whitespace, marks the form unsaved, and never overwrites nonempty text. Disable the action while the field contains content. Merely opening or saving an otherwise untouched form does not persist example headings. The five headings are instructional structure, not claimed coaching content.
-
-**Acceptance criteria:**
-
-- Make the suggested structure and the purpose of each section understandable beside the single Markdown field. Keep the exact headings above available for deliberate insertion and ordinary editing without requiring a specialized Markdown editor.
-- Keep existing metadata/classification controls, Markdown safety, explicit save feedback, and conflict recovery intact. An insert action must not submit the form or change an authoritative record until the owner explicitly saves.
-- Preserve all existing activity, seed, session/template snapshot, and recovery-draft content. Do not introduce a second progression model or require the five headings for valid saves.
-
-**Verification:** Focused browser checks for empty new activity, deliberate insertion, unsaved-state feedback, refusal to overwrite nonempty content, editing/removing headings, untouched-form save, and unchanged existing/recovery editors; mandatory `go test ./...` and `go build ./cmd/curu` for code changes. No deployed-device result is claimed from local tests.
-
 ## Next task boundary
 
-CURU-035 is ready as the next application task: its section meanings, optionality, and deliberate-insert behavior are decided above. CURU-034 remains planned for scalable session activity discovery. CURU-036 is delivered and remains in `capabilities.md`, not the active backlog. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
+CURU-034 remains planned for scalable session activity discovery. CURU-036 and CURU-035 are delivered and remain in `capabilities.md`, not the active backlog. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
 
 ## 2026-11-23 Operator Findings
 

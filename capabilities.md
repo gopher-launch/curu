@@ -1,5 +1,11 @@
 # Delivered capabilities
 
+## New-activity coaching structure
+
+- Delivery: CURU-035
+- New activity authoring explains the purpose of Objective, Setup, Game Play, Performance Factors, and Progressions beside the single Coaching content (Markdown) field. A clearly labeled client-side **Insert suggested structure** action inserts those exact headings only into empty content, disables itself for nonempty content, marks the form unsaved, and does not submit or persist until the owner explicitly saves. Existing activity, seed, snapshot, template, and recovery-draft content remains unchanged; the headings are optional instructional Markdown, not a second progression model or validation requirement.
+- Verification: focused handler/template checks and the browser authoring flow cover deliberate insertion, exact headings, unsaved editing, new-form-only availability, and existing editor preservation. Mandatory repository tests and server build are required; no deployed-device result is claimed.
+
 ## Single-source coaching content
 
 - Delivery: CURU-036

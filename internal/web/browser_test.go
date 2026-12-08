@@ -253,12 +253,18 @@ func TestBrowserActivityButtonsSubmitDeclaredActionsAndPersistFreshReads(t *test
 	ctx, cancel := context.WithTimeout(browser, 30*time.Second)
 	defer cancel()
 
+	var suggestedContent string
+	var structureDisabled bool
 	if err := chromedp.Run(ctx,
 		chromedp.Navigate(server.URL+"/activities/new"),
 		chromedp.WaitVisible(`#activity-form`, chromedp.ByQuery),
+		chromedp.WaitEnabled(`#insert-suggested-structure`, chromedp.ByQuery),
+		chromedp.Click(`#insert-suggested-structure`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.getElementById("insert-suggested-structure").disabled`, &structureDisabled),
+		chromedp.Evaluate(`document.getElementById("content-markdown").value`, &suggestedContent),
 		chromedp.SendKeys(`#title`, "Browser route regression", chromedp.ByQuery),
 		chromedp.SendKeys(`#tags`, "Initial", chromedp.ByQuery),
-		chromedp.SendKeys(`#content-markdown`, "# Original coaching", chromedp.ByQuery),
+		chromedp.SendKeys(`#content-markdown`, "\n# Original coaching", chromedp.ByQuery),
 		chromedp.SetValue(`#duration-hours`, "1", chromedp.ByQuery),
 		chromedp.SetValue(`#duration-minutes`, "02", chromedp.ByQuery),
 		chromedp.SetValue(`#duration-seconds-remainder`, "05", chromedp.ByQuery),
@@ -266,6 +272,9 @@ func TestBrowserActivityButtonsSubmitDeclaredActionsAndPersistFreshReads(t *test
 		chromedp.WaitVisible(`article[data-activity-id="`+activityID+`"]`, chromedp.ByQuery),
 	); err != nil {
 		t.Fatalf("create activity through rendered form: %v", err)
+	}
+	if !structureDisabled || suggestedContent != "## Objective\n\n## Setup\n\n## Game Play\n\n## Performance Factors\n\n## Progressions" {
+		t.Fatalf("suggested coaching structure = %q", suggestedContent)
 	}
 	assertBrowserRequest(t, posted, "/activities", http.StatusSeeOther)
 	if library.input.DurationSeconds == nil || *library.input.DurationSeconds != 3725 {
