@@ -226,17 +226,19 @@ type activityDetailData struct {
 }
 
 type progressionFormView struct {
-	Title, ContentMarkdown, DurationSeconds string
+	Title, ContentMarkdown                                   string
+	DurationHours, DurationMinutes, DurationRemainderSeconds string
 }
 
 type activityFormData struct {
 	pageData
-	Heading, Action, SaveLabel, Status, ErrorSummary string
-	ID, Title, Summary, ContentMarkdown              string
-	DurationSeconds, Phase, Theme, Tags, Revision    string
-	Progressions                                     []progressionFormView
-	Conflict, RecoveryDraft                          bool
-	DraftAction, DraftID, SourceActivityID           string
+	Heading, Action, SaveLabel, Status, ErrorSummary         string
+	ID, Title, Summary, ContentMarkdown                      string
+	DurationHours, DurationMinutes, DurationRemainderSeconds string
+	Phase, Theme, Tags, Revision                             string
+	Progressions                                             []progressionFormView
+	Conflict, RecoveryDraft                                  bool
+	DraftAction, DraftID, SourceActivityID                   string
 }
 
 type recoveryDraftListData struct {
@@ -773,9 +775,27 @@ func (h *handler) parseActivityForm(w http.ResponseWriter, r *http.Request, head
 	}
 	data := activityFormData{pageData: h.page(r, heading+" · Curu"), Heading: heading, Action: action, SaveLabel: label,
 		Title: r.PostForm.Get("title"), Summary: r.PostForm.Get("summary"), ContentMarkdown: r.PostForm.Get("content_markdown"),
-		DurationSeconds: r.PostForm.Get("duration_seconds"), Phase: r.PostForm.Get("phase"), Theme: r.PostForm.Get("theme"), Tags: r.PostForm.Get("tags"), Revision: r.PostForm.Get("revision")}
-	titles, contents, durations := r.PostForm["progression_title"], r.PostForm["progression_content_markdown"], r.PostForm["progression_duration_seconds"]
-	if len(titles) != len(contents) || len(titles) != len(durations) || len(titles) > activity.MaxProgressions {
+		DurationHours: r.PostForm.Get("duration_hours"), DurationMinutes: r.PostForm.Get("duration_minutes"), DurationRemainderSeconds: r.PostForm.Get("duration_seconds_remainder"), Phase: r.PostForm.Get("phase"), Theme: r.PostForm.Get("theme"), Tags: r.PostForm.Get("tags"), Revision: r.PostForm.Get("revision")}
+	// Accept the old field names for deliberately submitted legacy forms, but never render them.
+	if r.PostForm.Get("duration_hours") == "" && r.PostForm.Get("duration_minutes") == "" && r.PostForm.Get("duration_seconds_remainder") == "" && r.PostForm.Get("duration_seconds") != "" {
+		legacySeconds, legacyErr := strconv.Atoi(r.PostForm.Get("duration_seconds"))
+		if legacyErr != nil {
+			data.DurationHours = r.PostForm.Get("duration_seconds")
+		} else {
+			data.DurationHours, data.DurationMinutes, data.DurationRemainderSeconds = durationFormParts(&legacySeconds)
+		}
+	}
+	titles, contents := r.PostForm["progression_title"], r.PostForm["progression_content_markdown"]
+	hours, minutes, remainders := r.PostForm["progression_duration_hours"], r.PostForm["progression_duration_minutes"], r.PostForm["progression_duration_seconds_remainder"]
+	if len(hours) == 0 && len(minutes) == 0 && len(remainders) == 0 {
+		// Compatibility with an already-open editor from before CURU-032.
+		remainders = r.PostForm["progression_duration_seconds"]
+		for range remainders {
+			hours = append(hours, "")
+			minutes = append(minutes, "")
+		}
+	}
+	if len(titles) != len(contents) || len(titles) != len(hours) || len(titles) != len(minutes) || len(titles) != len(remainders) || len(titles) > activity.MaxProgressions {
 		h.rejectInput(w, http.StatusBadRequest)
 		return activity.Input{}, data, false
 	}
@@ -783,19 +803,19 @@ func (h *handler) parseActivityForm(w http.ResponseWriter, r *http.Request, head
 	if strings.TrimSpace(data.Tags) != "" {
 		input.Tags = strings.Split(data.Tags, ",")
 	}
-	input.DurationSeconds, err = parseOptionalSeconds(data.DurationSeconds)
+	input.DurationSeconds, err = parseDurationFields(data.DurationHours, data.DurationMinutes, data.DurationRemainderSeconds)
 	if err != nil {
-		data.ErrorSummary = "Duration must be whole seconds, or blank."
+		data.ErrorSummary = "Duration must use hours, minutes, and optional seconds within the 24-hour limit, or be blank."
 	}
 	for index := range titles {
-		view := progressionFormView{Title: titles[index], ContentMarkdown: contents[index], DurationSeconds: durations[index]}
+		view := progressionFormView{Title: titles[index], ContentMarkdown: contents[index], DurationHours: hours[index], DurationMinutes: minutes[index], DurationRemainderSeconds: remainders[index]}
 		data.Progressions = append(data.Progressions, view)
-		if strings.TrimSpace(view.Title) == "" && strings.TrimSpace(view.ContentMarkdown) == "" && strings.TrimSpace(view.DurationSeconds) == "" {
+		if strings.TrimSpace(view.Title) == "" && strings.TrimSpace(view.ContentMarkdown) == "" && strings.TrimSpace(view.DurationHours) == "" && strings.TrimSpace(view.DurationMinutes) == "" && strings.TrimSpace(view.DurationRemainderSeconds) == "" {
 			continue
 		}
-		duration, durationErr := parseOptionalSeconds(view.DurationSeconds)
+		duration, durationErr := parseDurationFields(view.DurationHours, view.DurationMinutes, view.DurationRemainderSeconds)
 		if durationErr != nil {
-			data.ErrorSummary = "Progression durations must be whole seconds, or blank."
+			data.ErrorSummary = "Progression durations must use hours, minutes, and optional seconds within the 24-hour limit, or be blank."
 		}
 		input.Progressions = append(input.Progressions, activity.ProgressionInput{Title: view.Title, ContentMarkdown: view.ContentMarkdown, DurationSeconds: duration})
 	}
@@ -809,15 +829,33 @@ func (h *handler) parseActivityForm(w http.ResponseWriter, r *http.Request, head
 	return input, data, true
 }
 
-func parseOptionalSeconds(value string) (*int, error) {
-	value = strings.TrimSpace(value)
-	if value == "" {
+func parseDurationFields(hoursValue, minutesValue, secondsValue string) (*int, error) {
+	hoursValue, minutesValue, secondsValue = strings.TrimSpace(hoursValue), strings.TrimSpace(minutesValue), strings.TrimSpace(secondsValue)
+	if hoursValue == "" && minutesValue == "" && secondsValue == "" {
 		return nil, nil
 	}
-	seconds, err := strconv.Atoi(value)
-	if err != nil {
-		return nil, err
+	parse := func(value string) (int, error) {
+		if value == "" {
+			return 0, nil
+		}
+		return strconv.Atoi(value)
 	}
+	hours, err := parse(hoursValue)
+	if err != nil || hours < 0 {
+		return nil, errors.New("invalid hours")
+	}
+	minutes, err := parse(minutesValue)
+	if err != nil || minutes < 0 || minutes > 59 {
+		return nil, errors.New("invalid minutes")
+	}
+	secondsRemainder, err := parse(secondsValue)
+	if err != nil || secondsRemainder < 0 || secondsRemainder > 59 {
+		return nil, errors.New("invalid seconds")
+	}
+	if hours > (activity.MaxDurationSeconds-minutes*60-secondsRemainder)/3600 {
+		return nil, errors.New("duration exceeds maximum")
+	}
+	seconds := hours*3600 + minutes*60 + secondsRemainder
 	return &seconds, nil
 }
 
@@ -834,20 +872,26 @@ func formDataFromActivity(page pageData, item activity.Activity) activityFormDat
 
 func formDataFromInput(page pageData, input activity.Input) activityFormData {
 	data := activityFormData{pageData: page, Title: input.Title, Summary: input.Summary, ContentMarkdown: input.ContentMarkdown, Phase: input.Phase, Theme: input.Theme, Tags: strings.Join(input.Tags, ", ")}
-	if input.DurationSeconds != nil {
-		data.DurationSeconds = strconv.Itoa(*input.DurationSeconds)
-	}
+	data.DurationHours, data.DurationMinutes, data.DurationRemainderSeconds = durationFormParts(input.DurationSeconds)
 	for _, progression := range input.Progressions {
 		view := progressionFormView{Title: progression.Title, ContentMarkdown: progression.ContentMarkdown}
-		if progression.DurationSeconds != nil {
-			view.DurationSeconds = strconv.Itoa(*progression.DurationSeconds)
-		}
+		view.DurationHours, view.DurationMinutes, view.DurationRemainderSeconds = durationFormParts(progression.DurationSeconds)
 		data.Progressions = append(data.Progressions, view)
 	}
 	if len(data.Progressions) == 0 {
 		data.Progressions = []progressionFormView{{}}
 	}
 	return data
+}
+
+func durationFormParts(seconds *int) (hours, minutes, remainder string) {
+	if seconds == nil {
+		return "", "", ""
+	}
+	hours = fmt.Sprintf("%02d", *seconds/3600)
+	minutes = fmt.Sprintf("%02d", (*seconds%3600)/60)
+	remainder = fmt.Sprintf("%02d", *seconds%60)
+	return
 }
 
 func (h *handler) redirectSaved(w http.ResponseWriter, r *http.Request, id string) {

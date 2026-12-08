@@ -1095,6 +1095,56 @@ func TestActivityCreateExplicitSaveAndEditReopen(t *testing.T) {
 	}
 }
 
+func TestDurationFieldsRoundTripAndValidation(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name                 string
+		hours, minutes, secs string
+		want                 *int
+		wantErr              bool
+	}{
+		{name: "blank"},
+		{name: "zero", hours: "0", minutes: "0", want: intPointer(0)},
+		{name: "fifteen minutes", hours: "0", minutes: "15", want: intPointer(900)},
+		{name: "hour and minutes", hours: "1", minutes: "2", want: intPointer(3720)},
+		{name: "second precision", hours: "0", minutes: "15", secs: "5", want: intPointer(905)},
+		{name: "maximum", hours: "24", minutes: "0", want: intPointer(86400)},
+		{name: "minute out of range", hours: "0", minutes: "60", wantErr: true},
+		{name: "seconds out of range", hours: "0", minutes: "0", secs: "60", wantErr: true},
+		{name: "maximum exceeded", hours: "24", minutes: "1", wantErr: true},
+		{name: "not a number", hours: "hours", wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := parseDurationFields(test.hours, test.minutes, test.secs)
+			if (err != nil) != test.wantErr {
+				t.Fatalf("error = %v, want error %t", err, test.wantErr)
+			}
+			if test.wantErr {
+				return
+			}
+			if !sameOptionalInt(got, test.want) {
+				t.Fatalf("duration = %v, want %v", got, test.want)
+			}
+			if got != nil {
+				hours, minutes, seconds := durationFormParts(got)
+				if reparsed, parseErr := parseDurationFields(hours, minutes, seconds); parseErr != nil || !sameOptionalInt(reparsed, got) {
+					t.Fatalf("form parts %q:%q:%q did not round-trip: %v, %v", hours, minutes, seconds, reparsed, parseErr)
+				}
+			}
+		})
+	}
+}
+
+func intPointer(value int) *int { return &value }
+
+func sameOptionalInt(left, right *int) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return *left == *right
+}
+
 func TestActivityFormUsesPreservationAwareSavePath(t *testing.T) {
 	t.Parallel()
 

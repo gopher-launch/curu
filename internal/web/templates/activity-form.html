@@ -14,8 +14,11 @@
     <label for="summary">Summary</label>
     <textarea id="summary" name="summary" maxlength="1000">{{.Summary}}</textarea>
 
-    <label for="duration-seconds">Recommended duration (seconds, optional)</label>
-    <input id="duration-seconds" name="duration_seconds" type="number" min="0" max="86400" step="1" value="{{.DurationSeconds}}">
+    <label>Recommended duration (optional)</label>
+    <span class="duration-fields"><input id="duration-hours" name="duration_hours" type="number" min="0" max="24" step="1" inputmode="numeric" aria-label="Recommended duration hours" placeholder="00" value="{{.DurationHours}}">h:
+    <input id="duration-minutes" name="duration_minutes" type="number" min="0" max="59" step="1" inputmode="numeric" aria-label="Recommended duration minutes" placeholder="00" value="{{.DurationMinutes}}">m</span>
+    <label for="duration-seconds-remainder">Additional seconds (only needed for an existing second-precise value)</label>
+    <input id="duration-seconds-remainder" name="duration_seconds_remainder" type="number" min="0" max="59" step="1" inputmode="numeric" value="{{.DurationRemainderSeconds}}">
 
     <fieldset>
       <legend>Optional classification</legend>
@@ -39,8 +42,11 @@
           <input name="progression_title" type="text" maxlength="200" value="{{.Title}}">
           <label>Progression coaching content (Markdown)</label>
           <textarea name="progression_content_markdown" maxlength="100000">{{.ContentMarkdown}}</textarea>
-          <label>Progression duration (seconds, optional)</label>
-          <input name="progression_duration_seconds" type="number" min="0" max="86400" step="1" value="{{.DurationSeconds}}">
+          <label>Progression duration (optional)</label>
+          <span class="duration-fields"><input name="progression_duration_hours" type="number" min="0" max="24" step="1" inputmode="numeric" aria-label="Progression duration hours" placeholder="00" value="{{.DurationHours}}">h:
+          <input name="progression_duration_minutes" type="number" min="0" max="59" step="1" inputmode="numeric" aria-label="Progression duration minutes" placeholder="00" value="{{.DurationMinutes}}">m</span>
+          <label>Additional seconds (only needed for an existing second-precise value)</label>
+          <input name="progression_duration_seconds_remainder" type="number" min="0" max="59" step="1" inputmode="numeric" value="{{.DurationRemainderSeconds}}">
         </section>
       {{end}}
       <button type="button" id="add-progression">Add progression</button>
