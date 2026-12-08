@@ -8,9 +8,9 @@ updated: 2026-12-08
 
 ## Roadmap status and source
 
-This is the active MVP application backlog. The original roadmap was prepared from `curu-product-roadmap-draft.md` (SHA-256 `e8d6131c6917840ae93e54c303057ce99bd9884b54ff2e8dda9a0ff31e2dc901`). Delivered application scope and task provenance live in `capabilities.md` and repository history. Delivered CURU-001 through CURU-032, CURU-E001 through CURU-E003, and CURU-F001 through CURU-F008 are removed as backlog entries; their IDs remain reserved and must not be reused. Deployment work remains in `deploy/roadmap.md`.
+This is the active MVP application backlog. The original roadmap was prepared from `curu-product-roadmap-draft.md` (SHA-256 `e8d6131c6917840ae93e54c303057ce99bd9884b54ff2e8dda9a0ff31e2dc901`). Delivered application scope and task provenance live in `capabilities.md` and repository history. Delivered CURU-001 through CURU-033 and CURU-036, CURU-E001 through CURU-E003, and CURU-F001 through CURU-F008 are removed as backlog entries; their IDs remain reserved and must not be reused. Deployment work remains in `deploy/roadmap.md`.
 
-Chris has decided during active MVP development that separate progression fields/rows are not the correct activity model. Progression guidance belongs in Coaching content (Markdown). CURU-036 delivered this correction. The operator reports no remaining deployment or persistent user data beyond seeding; source and disposable fixtures still need honest migration, seed, snapshot, and recovery verification.
+Chris has decided during active MVP development that separate progression fields/rows are not the correct activity model. Progression guidance belongs in Coaching content (Markdown). CURU-036 delivered this correction. The next authoring step is CURU-035's suggested Objective, Setup, Game Play, Performance Factors, and Progressions structure for new activities. The operator reports no remaining deployment or persistent user data beyond seeding; source and disposable fixtures still need honest migration, seed, snapshot, and recovery verification.
 
 Actual coaching acceptance remains Chris's observed decision. Delivery of the earlier CURU-012 evidence package did not accept the MVP. The November 23 operator findings are retained verbatim below as historical observations from the stated revision, not as claims about the current source.
 
@@ -69,7 +69,7 @@ Recovery drafts preserve attempted user content separately from authoritative re
 - Select one bounded `Kind: task` from this application roadmap at a time. Deployment work uses `deploy/roadmap.md` and its CDP IDs; do not combine the two backlogs or infer that a runner discovers the deployment roadmap.
 - Preserve all existing IDs. Source is the truth of implemented behavior; `capabilities.md` records delivered scope and provenance. A ready task is planned work, not delivered behavior or operator acceptance.
 - Each candidate includes affected contracts/documentation, focused verification, and roadmap reconciliation. Keep migrations, initialization, ordinary saves, recovery, and deployment authority separate. Do not use the old Curu prototype as an implementation source.
-- Chris owns material product choices. The progression-model choice is settled for CURU-036 in this roadmap; implementation details within that choice are routine task work. New material choices must be recorded explicitly.
+- Chris owns material product choices. CURU-036 delivered the settled progression-model choice; CURU-035 records the settled new-activity heading guidance. Implementation details within those choices are routine task work. New material choices must be recorded explicitly.
 - No paid provider call, real retained-data reset, fabricated field trial, or automatic push/deploy is implied by a Task. The documented Go suite and server build remain mandatory for Go changes. Actual phone/on-field and deployment outcomes remain separate operator evidence.
 - Non-goals remain microservices, event buses, GraphQL, SPA framework, athlete tracking, attendance/analytics, AI recommendations, public signup, collaboration/multi-tenancy, rich CMS, template inheritance, revision-history browsers, PDF service, calendar/media/native app, drag-and-drop, offline sync, and automatic conflict merge.
 
@@ -98,19 +98,28 @@ Recovery drafts preserve attempted user content separately from authoritative re
 - Status: ready
 - Priority: medium
 - Parent: none
+- Depends on: none
 
-**Objective:** Respond to operator finding #19 that the empty coaching Markdown field provides too little guidance for a new activity.
+**Objective:** Respond to operator finding #19 by offering a usable starting structure in the single Coaching content (Markdown) field. CURU-036 has already removed separate progression authoring; this Task adds guidance for writing in that delivered model.
+
+**Product decisions:**
+
+- The suggested top-level coaching sections are, in this order, `## Objective`, `## Setup`, `## Game Play`, `## Performance Factors`, and `## Progressions`. Objective states the coaching outcome; Setup covers players, space, equipment, and starting positions; Game Play explains what participants do and the rules; Performance Factors gives coaching cues and observable signs; Progressions lists optional changes or added challenges in order.
+- These are Markdown headings inside one editable document, not separate fields, schema columns, or a required validation format. Coaches may omit, rename, reorder, or add sections. A progression is ordinary Markdown under `## Progressions`, with an ordered list when sequence matters; its title or duration guidance, if useful, is written in the text. The separate recommended-duration control remains the activity-level recommendation.
+- Do not add a `## Metadata` heading to the new-activity starter: title, summary, duration, and optional classification already have separate controls. Existing seed activities may retain their `## Metadata` and `## Progression N` headings. This Task does not rewrite seed content, existing activities, saved snapshots, templates, or recovery drafts to enforce one presentation style.
+- Offer a clearly labeled **Insert suggested structure** action on the new-activity form. It inserts the five headings only when Coaching content is empty after trimming whitespace, marks the form unsaved, and never overwrites nonempty text. Disable the action while the field contains content. Merely opening or saving an otherwise untouched form does not persist example headings. The five headings are instructional structure, not claimed coaching content.
 
 **Acceptance criteria:**
 
-- Agree a small set of suggested headings and instructions with the product owner within this Task, then show them as editable guidance or a deliberate insert action. Do not silently persist example text as authored content.
-- Keep the existing metadata, optional classification, and Markdown safety boundary intact. Starter guidance is for the single Coaching Markdown field; existing activities and drafts must not be rewritten by this Task.
+- Make the suggested structure and the purpose of each section understandable beside the single Markdown field. Keep the exact headings above available for deliberate insertion and ordinary editing without requiring a specialized Markdown editor.
+- Keep existing metadata/classification controls, Markdown safety, explicit save feedback, and conflict recovery intact. An insert action must not submit the form or change an authoritative record until the owner explicitly saves.
+- Preserve all existing activity, seed, session/template snapshot, and recovery-draft content. Do not introduce a second progression model or require the five headings for valid saves.
 
-**Verification:** Focused new/edit/recovery form checks plus a human review of the proposed starter wording; mandatory Go suite and build if code changes.
+**Verification:** Focused browser checks for empty new activity, deliberate insertion, unsaved-state feedback, refusal to overwrite nonempty content, editing/removing headings, untouched-form save, and unchanged existing/recovery editors; mandatory `go test ./...` and `go build ./cmd/curu` for code changes. No deployed-device result is claimed from local tests.
 
 ## Next task boundary
 
-CURU-034 and CURU-035 remain planned follow-ups for scalable session activity discovery and new-activity guidance. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
+CURU-035 is ready as the next application task: its section meanings, optionality, and deliberate-insert behavior are decided above. CURU-034 remains planned for scalable session activity discovery. CURU-036 is delivered and remains in `capabilities.md`, not the active backlog. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
 
 ## 2026-11-23 Operator Findings
 
