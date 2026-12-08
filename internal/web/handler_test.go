@@ -1085,9 +1085,38 @@ func TestActivityCreateExplicitSaveAndEditReopen(t *testing.T) {
 	reopen.Header.Set("Authorization", "Bearer owner")
 	reopened := httptest.NewRecorder()
 	handler.ServeHTTP(reopened, reopen)
-	for _, wanted := range []string{"Saved.", `value="Renamed"`, `name="revision" value="1"`, "Unsaved changes."} {
+	for _, wanted := range []string{"Saved.", `value="Renamed"`, `name="revision" value="1"`, "Unsaved changes.", `href="/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb">View saved activity</a>`, `href="/activities">Activities</a>`} {
 		if !strings.Contains(reopened.Body.String(), wanted) {
 			t.Errorf("reopened editor omitted %q: %q", wanted, reopened.Body.String())
+		}
+	}
+}
+
+func TestNewActivityDoesNotAdvertiseSavedDetail(t *testing.T) {
+	t.Parallel()
+	handler := newTestHandler(t, func() bool { return true })
+	request := httptest.NewRequest(http.MethodGet, "/activities/new", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	body := response.Body.String()
+	if response.Code != http.StatusOK || strings.Contains(body, "View saved activity") || !strings.Contains(body, `href="/activities">Activities</a>`) || !strings.Contains(body, "beforeunload") {
+		t.Fatalf("new activity navigation = %d %q", response.Code, body)
+	}
+}
+
+func TestSessionEditorLinksToSavedDetailAndWarnsBeforeNavigation(t *testing.T) {
+	t.Parallel()
+	const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	planner := &fakeSessionPlanner{item: session.Session{ID: id, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Plan", Revision: 2}}
+	handler := newTestHandlerWithSessions(t, planner)
+	request := httptest.NewRequest(http.MethodGet, "/sessions/"+id+"/edit", nil)
+	request.Header.Set("Authorization", "Bearer owner")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	body := response.Body.String()
+	for _, wanted := range []string{`href="/sessions/` + id + `">View saved session</a>`, `href="/activities">Activities</a>`, "beforeunload", "Unsaved changes."} {
+		if !strings.Contains(body, wanted) {
+			t.Errorf("session editor omitted %q: %q", wanted, body)
 		}
 	}
 }

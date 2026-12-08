@@ -1,6 +1,7 @@
 {{define "activity-form"}}{{template "layout-start" .}}
   <p><a href="/activities">← All activities</a></p>
   <h1>{{.Heading}}</h1>
+  {{if and .ID (not .RecoveryDraft)}}<p><a href="/activities/{{.ID}}">View saved activity</a></p>{{end}}
   {{if .RecoveryDraft}}<p class="muted">This is a separate recovery draft. Saving it does not change the current activity. <a href="/activities/{{.SourceActivityID}}/edit" target="_blank" rel="noopener">Open the latest activity in a new tab</a> to compare or copy deliberately.</p>{{end}}
   {{if .ErrorSummary}}<p class="error" role="alert">{{.ErrorSummary}}</p>{{end}}
   <p id="save-state" class="save-state" aria-live="polite">{{if .Status}}{{.Status}}{{else}}No unsaved changes.{{end}}</p>
@@ -46,9 +47,17 @@
     var activityForm = document.getElementById("activity-form");
     activityForm.addEventListener("input", function () {
       document.getElementById("save-state").textContent = "Unsaved changes.";
+      activityForm.dataset.dirty = "true";
+    });
+    window.addEventListener("beforeunload", function (event) {
+      if (activityForm.dataset.dirty === "true") {
+        event.preventDefault();
+        event.returnValue = "";
+      }
     });
     activityForm.addEventListener("submit", async function (event) {
       event.preventDefault();
+      activityForm.dataset.dirty = "false";
       var saveState = document.getElementById("save-state");
       saveState.textContent = "Saving…";
       try {

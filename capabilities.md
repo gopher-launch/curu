@@ -170,6 +170,14 @@
 - Data lifecycle: explicit migration 3 adds optional classification fields without replacing existing content, the restricted runtime role retains only table DML authority, and the content-free recovery digest includes the new fields.
 - Verification: focused domain and handler tests cover create/edit/reopen, saved/unsaved/error states, escaped validation recovery, stable IDs, stale submitted-form preservation, authentication/CSRF suppression signals, unsupported media-type rejection with header-carried CSRF, and duration parsing/round-tripping for blank, zero, minute/hour, bounds, invalid input, and existing second-precision values. A Chrome regression submits the rendered create, ordinary edit, and conflict recovery buttons, records their actual request paths/statuses, verifies separate tag and Markdown saves advance revisions and survive fresh detail reads, verifies the saved recovery copy, and exercises retained feedback after authentication, CSRF, and transport failures. The opt-in disposable PostgreSQL fixture covers persisted classification/Markdown content, rename stability, revision advancement, and rejection of a stale overwrite.
 
+## Explicit editor and library navigation
+
+- Delivery: CURU-033
+- Saved destinations: current activity and session editors expose direct links to their persisted detail pages. New editors omit those links until an identity exists; recovery and archived views retain their deliberate current-truth or archived destinations.
+- Navigation safety: activity and session editors mark changes as unsaved and use the browser's before-unload confirmation when leaving dirty work. Submitting a save clears that guard so successful navigation is not treated as an accidental discard; failed saves retain the entered form and feedback. This does not create a preview or persist an unsaved draft.
+- Primary navigation: the `/activities` destination is labeled `Activities` rather than `Curu`.
+- Verification: focused rendered-page tests cover current/new/session contexts, direct saved-detail destinations, primary-navigation labeling, and the unsaved-navigation guard. The mandatory Go suite and server build remain required; no separate browser/device acceptance is claimed here.
+
 ## Activity archive and restoration
 
 - Delivery: CURU-021

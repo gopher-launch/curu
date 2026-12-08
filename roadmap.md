@@ -75,24 +75,6 @@ Recovery drafts preserve attempted user content separately from authoritative re
 
 ## Active tasks
 
-## CURU-033 — Make edit and library navigation explicit
-
-- Kind: task
-- Status: ready
-- Priority: medium
-- Parent: none
-- Depends on: none
-
-**Objective:** Address operator findings #6, #15, and #22 with direct edit-to-saved-detail navigation and a correctly named Activities navigation entry.
-
-**Acceptance criteria:**
-
-- Current activity and session editors link directly to their saved detail pages; the primary navigation labels the `/activities` destination `Activities`. A new unsaved item does not advertise a nonexistent detail page.
-- Navigation away from an editor with unsaved changes gives clear feedback and does not imply that a preview or an unsaved draft has been persisted. Archived and recovery views retain their correct destinations.
-- Keep live preview of unsaved content outside this small navigation Task; it remains an optional later design choice.
-
-**Verification:** Focused rendered-page and browser navigation checks for current/new/archived contexts and unsaved state; mandatory Go suite and build.
-
 ## CURU-034 — Keep session activity discovery usable as the library grows
 
 - Kind: task
@@ -128,7 +110,7 @@ Recovery drafts preserve attempted user content separately from authoritative re
 
 ## Next task boundary
 
-CURU-033 through CURU-035 remain planned follow-ups for navigation, scalable session activity discovery, and new-activity guidance. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
+CURU-034 and CURU-035 remain planned follow-ups for scalable session activity discovery and new-activity guidance. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
 
 ## 2026-11-23 Operator Findings
 
