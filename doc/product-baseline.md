@@ -10,13 +10,13 @@ Curu helps a coach or individual maintain reusable activities, assemble and adap
 
 - A session has a title, optional date, intent, and group/context text.
 - A session contains ordered, named, freeform blocks. A block can have intent, notes, an observation lens, an optional time allocation, and zero or more ordered activity placements. There is no required stage sequence, stage enum, or recursive grouping.
-- Adding an activity to a session copies its usable content, progressions, recommendations, and source provenance into the placement. The saved plan does not depend on a later library lookup. Library edits or archive actions cannot rewrite or break a placement.
+- Adding an activity to a session copies its usable content, including progression guidance, recommendations, and source provenance into the placement. The saved plan does not depend on a later library lookup. Library edits or archive actions cannot rewrite or break a placement.
 - A placement owns local notes and an optional duration. Replacing its source-derived content retains those fields and explicitly warns that the old notes may need review. Moving a placement keeps its properties; block properties stay with the block.
 - Cloning a session creates independent content and clears its date. Dates remain optional and no date prompt is required.
 
-Activities are maintained live through the application. They use metadata, optional classification, labeled Markdown coaching fields, and editable progressions. Activities, sessions, and templates can be archived and restored; permanent deletion and revision-history browsers are not MVP features.
+Activities are maintained live through the application. They use metadata, optional classification, and labeled Markdown coaching content. Chris's active-MVP decision places progression guidance in that Markdown instead of separate progression fields. The current separate progression implementation is to be corrected under CURU-036; the decision does not claim that source or schema has already changed. Activities, sessions, and templates can be archived and restored; permanent deletion and revision-history browsers are not MVP features.
 
-Templates reuse independent session content under the accepted [`template-field-policy.md`](template-field-policy.md). Reusable structure, intent, observation focus, timing defaults, copied activity content/progressions, and provenance copy independently. Date, group/context, block notes, and placement-local notes are occurrence-specific and clear. CURU-010 implements authoring-side conversion and CURU-027 implements instantiation without inheritance, prompting, or library refresh.
+Templates reuse independent session content under the delivered [`template-field-policy.md`](template-field-policy.md). Reusable structure, intent, observation focus, timing defaults, copied activity content including progression guidance, and provenance copy independently. Date, group/context, block notes, and placement-local notes are occurrence-specific and clear. CURU-010 implements authoring-side conversion and CURU-027 implements instantiation without inheritance, prompting, or library refresh. CURU-036 will reconcile the field map with the revised progression model.
 
 ## Planning and editing behavior
 

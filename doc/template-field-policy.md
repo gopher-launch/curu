@@ -1,6 +1,6 @@
 # Session template field policy
 
-This document is the accepted CURU-026 reusable versus occurrence-specific boundary. CURU-010 implements its session-to-template direction and template authoring behavior; CURU-027 implements template-to-session instantiation. A requested policy change must be reconciled here before changing either runtime direction.
+This document records the delivered CURU-026 reusable versus occurrence-specific boundary. CURU-010 implements its session-to-template direction and template authoring behavior; CURU-027 implements template-to-session instantiation. Chris has since decided that active-MVP activity progressions belong in coaching Markdown rather than separate fields. The progression rows below describe the current implementation, not the revised target; CURU-036 in the application roadmap owns their reconciliation. The other reusable/occurrence boundaries remain accepted.
 
 ## Rule
 

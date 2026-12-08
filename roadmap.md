@@ -1,20 +1,18 @@
 ---
 version: 1
 project: curu
-updated: 2026-12-01
+updated: 2026-12-08
 ---
 
 # Curu product roadmap
 
 ## Roadmap status and source
 
-This is the approved initial product baseline and task backlog for the new Curu repository. It was prepared from `curu-product-roadmap-draft.md` (SHA-256 `e8d6131c6917840ae93e54c303057ce99bd9884b54ff2e8dda9a0ff31e2dc901`). CURU-001 and CURU-014 delivered the documentation and integration-contract baseline. CURU-002 delivered the minimal runnable application shell. CURU-019 delivered explicit PostgreSQL migrations, restricted runtime grants, and read-only startup compatibility. CURU-003 delivered the bounded coaching-library seed asset. CURU-004 delivered safe explicit seeded or intentionally empty dataset initialization. CURU-015 delivered standard-profile JWT validation and stable external-principal mapping. CURU-020 delivered the exact single-owner binding, deny-by-default use-case policy, and shared non-health request authorization. CURU-016 delivered the shared browser, CSRF, origin, proxy-trust, and HTMX-expiry boundary. CURU-013 delivered application-owned recovery manifests and an isolated PostgreSQL backup/restore exercise. CURU-005 delivered protected current-library browsing, literal title/text search, and complete activity detail pages. CURU-011 delivered combined phase, theme, tag and duration discovery with retained planning context. CURU-017 delivered protected activity creation/editing, optional classification, editable progressions, explicit save feedback, and atomic stale-write rejection. CURU-021 delivered non-destructive activity archive/restore. CURU-022 delivered bounded durable recovery drafts for conflicting activity submissions. CURU-006 delivered protected session planning with ordered named freeform blocks, aggregate revision checks, and session archive/restore. CURU-007 delivered independent plan-owned activity snapshots with copied progressions, recommendations and source provenance. CURU-023 delivered in-context multi-activity selection plus revision-checked replacement, cross-block movement and removal with plan-local property retention. CURU-024 delivered revision-checked block and placement move-up/down controls with deterministic boundaries and retained editor context. CURU-008 delivered optional whole-second session/block/placement timing, complete or partial totals, and non-blocking feedback. CURU-025 delivered bounded owner-scoped recovery copies for conflicting complete session edits and structural actions. CURU-018 delivered compact phone-oriented session reading with anchored navigation, expandable copied instructions, retained editing context, and an explicit real-device checklist. CURU-009 delivered independent undated session duplication from current or deliberately selected archived plans. CURU-026 delivered the accepted reusable/occurrence template field policy. CURU-010 delivered independent reusable-template authoring, lifecycle and conflict recovery. CURU-027 delivered revision-checked independent session instantiation from current or deliberately selected archived templates. CURU-032 delivered readable hours/minutes activity and progression duration entry while retaining exact integer-second persistence.
+This is the active MVP application backlog. The original roadmap was prepared from `curu-product-roadmap-draft.md` (SHA-256 `e8d6131c6917840ae93e54c303057ce99bd9884b54ff2e8dda9a0ff31e2dc901`). Delivered application scope and task provenance live in `capabilities.md` and repository history. Delivered CURU-001 through CURU-032, CURU-E001 through CURU-E003, and CURU-F001 through CURU-F008 are removed as backlog entries; their IDs remain reserved and must not be reused. Deployment work remains in `deploy/roadmap.md`.
 
-Chris and Chappie own product direction. The accepted baseline below incorporates the October 19 decisions, the CURU-014 authentication contract, and the reviewed CURU-026 template field policy.
+Chris has decided during active MVP development that separate progression fields/rows are not the correct activity model. Progression guidance belongs in Coaching content (Markdown). CURU-036 implements this deviation from the delivered model. The operator reports no remaining deployment or persistent user data beyond seeding; source and disposable fixtures still need honest migration, seed, snapshot, and recovery verification. The implementation design, template field map, and capabilities record describe the current separate-progression behavior until CURU-036 reconciles them.
 
-The November 23 operator walkthrough and subsequent disposable investigation exposed a browser activity-save defect in the delivered authoring surface. CURU-028 repaired the rendered form's create, edit, and recovery-draft submit targeting with browser regression evidence. CURU-029 repaired rejected session-placement responses so they preserve placed titles and cannot imply a destructive save. CURU-030 put exact add, replace, move, and remove actions beside their saved blocks and placements. CURU-031 delivered combined new-block and initial-activity creation. CURU-032 delivered readable activity/progression duration entry. CURU-012 delivered the evidence package without claiming actual MVP acceptance, which remains pending Chris's observed coaching decision.
-
-Start from scratch. The old Curu prototype is an excluded thought experiment, not a compatibility target or source to mine. Reuse only the explicitly supplied library/seed reference inputs. No existing application repository needs an architectural salvage assessment.
+Actual coaching acceptance remains Chris's observed decision. Delivery of the earlier CURU-012 evidence package did not accept the MVP. The November 23 operator findings are retained verbatim below as historical observations from the stated revision, not as claims about the current source.
 
 ## Product purpose and accepted baseline
 
@@ -29,12 +27,12 @@ Curu helps a coach or individual maintain reusable activities, assemble/adapt a 
 - Replacing an activity retains placement duration and local notes. Make source-content replacement explicit and flag that old notes may need review.
 - Placements move between blocks with their own properties retained; block-specific properties remain on the block.
 - Cloning a session copies independent content and clears its date. Date remains optional; a date prompt is not required.
-- Live activity creation/editing is primary. Use metadata plus labeled Markdown fields and editable coaching content/progressions. Archive/restore activities, sessions and templates; permanent deletion is deferred.
+- Live activity creation/editing is primary. Use metadata plus labeled Markdown coaching content. The current separate progression fields are an implementation to replace under CURU-036, not the accepted MVP authoring model. Archive/restore activities, sessions and templates; permanent deletion is deferred.
 - Use explicit saves with visible saved/unsaved/error feedback. Structural actions must not silently discard unsaved inputs.
 - Detect stale edits atomically. Preserve submitted work, offer a separate recoverable copy, then reload current truth deliberately. No automatic merge, silent overwrite or full edit-history requirement.
 - Store durations in integer seconds. Missing or inconsistent planning allocations warn without blocking valid saves or demanding repeated confirmation. A coach may plan without timeboxes.
 - Dedicated phone reading is the target. Expand instructions within a compact outline and preserve context/place. Keep the growing plan visible during editing; direct editing is available anywhere. The supplied mockup is a reference, not a mandatory theme/stage wizard.
-- Template conversion deep-copies reusable structure, intent, observation focus, timing defaults, owned activity snapshots and provenance. Date, group/context, block notes and placement-local notes are occurrence-specific and clear; `doc/template-field-policy.md` is authoritative.
+- Template conversion deep-copies reusable structure, intent, observation focus, timing defaults, owned activity snapshots and provenance. Date, group/context, block notes and placement-local notes are occurrence-specific and clear. `doc/template-field-policy.md` records the delivered field map; CURU-036 will reconcile its progression entries with the revised MVP model.
 
 Reference session: arrival runway with two or three activities; dynamic warmup with roughly ten short activities; three to five main activity blocks; a game/constraint game; reflection and cheer; cooldown/stretch. Not every arrival activity must run sequentially.
 
@@ -68,354 +66,14 @@ Recovery drafts preserve attempted user content separately from authoritative re
 
 ## Delivery rules
 
-- Execute/review one bounded Task at a time. Epics and Features organize work; only Kind: task entries can be selected. A milestone captures delivery scope across parents, not permission to implement a whole range.
-- CURU-001 made CURU-014 ready. Their documentation and reviewed integration-contract baselines made CURU-002 ready; subsequent delivered dependencies made CURU-006 ready. CURU-006 delivered session aggregates and made CURU-007 ready; CURU-007 delivered plan-owned activity snapshots and made CURU-023 ready; CURU-023 delivered structural placement editing and made CURU-024 and CURU-008 ready. CURU-024 delivered safe reordering, CURU-008 delivered optional timing, CURU-025 delivered conflict recovery, and CURU-018 delivered phone reading. CURU-009 then delivered independent duplication and made CURU-026 ready. CURU-026 delivered the reviewed field policy, CURU-010 delivered template authoring, and CURU-027 delivered independent template instantiation. CURU-011 delivered predictable activity filters. CURU-028 delivered the first application repair from the confirmed operator findings, CURU-029 delivered rejected-action placement identity continuity, CURU-030 delivered exact in-context placement actions, CURU-031 delivered combined block-and-activity creation, and CURU-032 delivered readable duration entry. CURU-012 delivered the evidence package after the confirmed repair work. Promote the next eligible Task through reviewed candidate reconciliation when its concrete prerequisites and acceptance are satisfied; do not promote unresolved product choices automatically.
-- Every candidate includes relevant documentation, focused verification, and concise roadmap reconciliation. Source is the truth of implemented behavior. Preserve existing IDs; no Task is delivered solely because it appears in this document.
-- CURU-001 through CURU-018 retain their draft identities. CURU-019 through CURU-027 split broad scopes/add explicit authorization, recovery and template-boundary work. CURU-028 through CURU-032 delivered the first bounded operator repairs; CURU-033 through CURU-036 remain bounded operator follow-ups whose detailed outcomes below are authoritative.
-- Product choices remain with Chris/Chappie. Design Tasks may produce explicit proposals for operator review. Do not invent approvals, fabricate human field results or silently turn a design question into code.
-- Keep later Tasks at useful planning depth. Before readiness, bound acceptance against the actual source. If a Task proves too large, revise/split it with traceable IDs rather than widening the selected scope.
-- Go/build/router/migration/library choices are routine implementation decisions within the accepted architecture. Use maintained standard tooling and document the choice; no broad platform abstraction.
-- Verify meaningful behavior with disposable fixtures/databases and local token fixtures. Validate pure domain rules without external services; database/auth/browser boundaries get focused integration checks. No paid provider calls, real-data reset or cloud deployment is required to validate routine changes.
-- Initial Tasks must establish exact contributor/build/test instructions and mandatory checks. Follow those subsequently; do not invent command names from this planning document. Real phone/on-field and external-service checks remain honest operator evidence.
-- Provisioning, CI/CD promotion and publication remain separate work. No automatic push/deploy is implied by a Task or milestone.
-- Non-goals: microservices, event buses, GraphQL, SPA framework, athlete tracking, attendance/analytics, AI recommendations, public signup, collaboration/multi-tenancy, rich CMS, template inheritance, revision-history browsers, PDF service, calendar/media/native app, drag-and-drop, offline sync and automatic conflict merge.
-
-## Delivery checkpoints
-
-| Checkpoint                               | Tasks                                                                                                        | Reviewable result                                                                                                                                                                                                |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M0: product and integration contracts    | CURU-001, CURU-014                                                                                           | Repository baseline and explicit JWT/authZ/data-service contract; no runtime delivery claimed                                                                                                                    |
-| M1: secure editable activity library     | CURU-002, CURU-019, CURU-003, CURU-004, CURU-015, CURU-020, CURU-016, CURU-013, CURU-005, CURU-017, CURU-022 | Protected live library authoring/archive, safe initialization, isolated recovery evidence and stale-edit recovery                                                                                                |
-| M2: first complete session for field use | —                                                                                                            | Delivered protected planning, snapshot persistence, multi-activity editing, safe reordering, optional timing, recoverable conflicts and compact phone reading; actual field acceptance remains operator evidence |
-| M3: repeat planning                      | —                                                                                                            | Delivered independent session copies, reviewed field policy, reusable-template authoring and independent instantiation                                                                                           |
-| M4: MVP evidence and coaching acceptance | —                                                                                                           | Evidence package delivered; Chris's actual-session acceptance remains a separate observed decision                                                                                                                |
-
-Milestones list the remaining original Tasks once; delivered task provenance remains in this status and `capabilities.md`. Concrete Task dependencies below determine eligibility; milestone labels are not dependency references. M1/M2 include foundation safety and their own verification. M4 was not intended as deferred security or testing; the later confirmed save defect and revised deployment sign-out requirement must be resolved before claiming current MVP acceptance. Actual coaching acceptance is an operator outcome and is not inferred from delivery of CURU-012.
-
-## Backlog organization
-
-Epic/Feature IDs below are grouping entries, never selectable execution units. Standalone Tasks have Parent: none. Parent-group status is reconciled conservatively from actual scope; this roadmap does not assume the runner automatically calculates it.
-
-## CURU-E001 — Establish the application and data foundation
-
-- Kind: epic
-- Status: delivered
-- Priority: high
-- Parent: none
-- Depends on: none
-
-Deliver the runnable application, explicit data lifecycle, JWT boundary and application authorization without coupling Curu to a hosting provider.
-
-## CURU-E002 — Maintain a living activity library
-
-- Kind: epic
-- Status: delivered
-- Priority: high
-- Parent: none
-- Depends on: none
-
-Make useful activities easy to find, create, adapt and archive through the protected UI.
-
-## CURU-E003 — Plan, consult and reuse coaching sessions
-
-- Kind: epic
-- Status: delivered
-- Priority: high
-- Parent: none
-- Depends on: none
-
-Deliver flexible multi-activity plans, reliable saves, phone reading, duplication and reusable templates.
-
-## CURU-F001 — Establish the runnable application and persistence
-
-- Kind: feature
-- Status: delivered
-- Priority: high
-- Parent: CURU-E001
-- Depends on: none
-
-CURU-002 and CURU-019 establish the small greenfield runtime and explicit Postgres ownership.
-
-## CURU-F002 — Initialize and recover application data safely
-
-- Kind: feature
-- Status: delivered
-- Priority: high
-- Parent: CURU-E001
-- Depends on: none
-
-CURU-003, CURU-004 and CURU-013 adapt seed content and demonstrate initialization/recovery contracts.
-
-## CURU-F003 — Enforce trusted identity and application permissions
-
-- Kind: feature
-- Status: delivered
-- Priority: high
-- Parent: CURU-E001
-- Depends on: none
-
-CURU-015, CURU-020 and CURU-016 implement JWT verification, local policy and safe browser requests.
-
-## CURU-F004 — Find relevant activities
-
-- Kind: feature
-- Status: delivered
-- Priority: high
-- Parent: CURU-E002
-- Depends on: none
-
-CURU-005 delivered browsing and search; CURU-011 delivered useful predictable filters.
-
-## CURU-F005 — Edit and retain the live library
-
-- Kind: feature
-- Status: delivered
-- Priority: high
-- Parent: CURU-E002
-- Depends on: none
-
-CURU-017 delivered explicit authoring, CURU-021 delivered archive/restore, and CURU-022 delivered durable conflict recovery.
-
-## CURU-F006 — Assemble and adapt a session plan
-
-- Kind: feature
-- Status: delivered
-- Priority: high
-- Parent: CURU-E003
-- Depends on: none
-
-CURU-006 delivered freeform session blocks, CURU-007 delivered copied placements, CURU-023 delivered selection plus structural placement editing, CURU-024 delivered safe reordering, CURU-008 delivered optional timing, and CURU-025 delivered conflict recovery.
-
-## CURU-F007 — Read the plan on the field
-
-- Kind: feature
-- Status: delivered
-- Priority: high
-- Parent: CURU-E003
-- Depends on: none
-
-CURU-018 delivered the compact phone view with expandable instructions, anchored navigation, retained editing context and an explicit operator checklist.
-
-## CURU-F008 — Reuse sessions and templates
-
-- Kind: feature
-- Status: delivered
-- Priority: high
-- Parent: CURU-E003
-- Depends on: none
-
-CURU-009 delivered independent duplication, CURU-026 delivered the accepted template field policy, CURU-010 delivered template authoring, and CURU-027 delivered independent instantiation.
-
-## CURU-001 — Record the greenfield product baseline and application boundaries
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: none
-- Depends on: none
-
-**Objective:** Create the repository's concise product/architecture baseline from the accepted Curu direction and the supplied roadmap; do not reopen settled choices or reuse the prototype.
-
-**Acceptance criteria:**
-
-- Record Go, GORM/Postgres, explicit migrations, server-rendered HTML/HTMX, single-owner MVP, optional dates, named multi-activity blocks, copied activity content, live authoring, explicit saves, archive/restore, and phone reading.
-- Record the public-access/data-service responsibility split and the agreed mockup principles. Identify detailed JWT integration defaults and template context conversion as design work below, not implementation-agent product authority.
-- Define build/test/start/migrate/bootstrap interfaces and documentation locations at a useful contract level. Record that this is a fresh implementation; the prototype is not an implementation source.
-- Preserve all roadmap IDs and input provenance. No application behavior, hosting deployment, credentials, or completed capability is claimed.
-
-**Verification:** Review documentation against the accepted decisions and dependency graph. No model/provider or deployment trial is required.
-
-## CURU-014 — Specify the JWT, authorization and data-service contracts
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: none
-- Depends on: CURU-001
-
-**Objective:** Turn the accepted gateway boundary into a small reviewable integration contract, including explicit technical defaults and the data-service split.
-
-**Acceptance criteria:**
-
-- Gateway/ingress owns third-party login and browser session lifecycle; Curu validates its signed, intended JWT and maps identity to an internal principal. Specify token delivery, configured trust/key rotation, issuer/audience, accepted algorithms, time checks, stable identity, and failure behavior.
-- Specify the minimal single-owner authorization policy at application use cases: a valid token alone does not authorize access. Proposed initial binding is a configured issuer/subject pair mapped to one internal owner. No public signup, arbitrary token-controlled roles, tenant platform, or external policy engine.
-- Define responsibility for CSRF, origin/proxy trust, expiration responses and deployment-specific logout. Do not assume internal JWT transport removes browser CSRF exposure.
-- Specify external Postgres/backup/restore responsibilities and Curu's migrations, initialization, compatibility, credentials, runtime privileges, and recovery obligations. No cloud provider is selected by application code.
-- Make any material unresolved choice explicit for Chris; documentation may propose details, but must not report them as accepted or implemented. Accepted integration of this design candidate is the record of the chosen contract.
-
-**Verification:** Review standard-profile access-token acceptance, wrong-kind/profile rejection, trust/rotation, challenge and access examples, data lifecycle scenarios, and clear responsibilities. Provider-specific profiles require explicit distinguishing rules and negative fixtures before use. No live identity provider or AWS resources are required.
-
-## CURU-002 — Create the minimal runnable Go application
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: CURU-F001
-- Depends on: CURU-014
-
-**Objective:** Establish a small buildable greenfield application shell.
-
-**Acceptance criteria:**
-
-- Add the Go module, cmd/curu, configuration validation, consistent layout/navigation and minimal health/logging/shutdown behavior.
-- Use net/http with a small router and server-rendered templates. Leave activity/session/template behavior for their Tasks.
-- Provide reproducible build/test/start commands and a minimal non-root application container interface without infrastructure provisioning.
-- Do not serve placeholder private data through an unauthenticated bypass. Authentication is implemented below; missing required runtime security configuration cannot silently produce a remotely usable private app.
-
-**Verification:** Focused startup/configuration/health checks, Go tests/build, and the documented local launch. Do not require a cloud deployment.
-
-## CURU-019 — Establish Postgres migrations and restricted runtime access
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: CURU-F001
-- Depends on: CURU-002
-
-**Objective:** Deliver explicit schema ownership and the initial library/data-lifecycle persistence boundary.
-
-**Acceptance criteria:**
-
-- Add explicit initial migrations for current activities, content/progressions as needed, bootstrap metadata and revision tokens. Do not invent the full future schema.
-- Use GORM for persistence without runtime AutoMigrate. Keep migration credentials/ownership separate from runtime data permissions.
-- Demonstrate fresh migration and forward application on an existing fixture with retained content. Startup verifies compatibility instead of resetting data.
-- Document connection, credential and external database assumptions independent of AWS.
-
-**Verification:** Disposable Postgres integration checks for schema, retained data, and runtime-role restrictions; verify migrations do not run as a side effect of ordinary startup.
-
-## CURU-003 — Adapt the existing seed without rebuilding the importer
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: CURU-F002
-- Depends on: CURU-019
-
-**Objective:** Salvage the useful supplied activity seed for the new schema.
-
-**Acceptance criteria:**
-
-- Use supplied seedlib_main.go/seed_library.sql/library-v2.md as reference inputs only. Retain useful content and source identities; keep UI correction the normal future maintenance path.
-- Convert nanosecond duration values to integer seconds and remove blanket deletion/replacement from normal seed application.
-- Produce a deterministic bounded seed asset compatible with migrations. Account for the known 44 activity and 110 progression inputs, explaining any deliberate differences.
-- Do not rebuild a high-fidelity Markdown pipeline or spend scope on perfect inferred classification.
-
-**Verification:** Load the adapted asset against the migrated disposable database; inspect representative extra sections, short/ranged durations, and repeatable generated or committed content.
-
-## CURU-004 — Implement safe explicit dataset initialization
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: CURU-F002
-- Depends on: CURU-003
-
-**Objective:** Initialize a new application dataset safely without synchronizing over live content.
-
-**Acceptance criteria:**
-
-- Apply seed content and its seed identifier/version atomically; completed retries are no-ops and partial failures roll back.
-- Handle concurrent initializers without double application. Refuse an unrecognized non-empty dataset; support a recorded intentionally empty installation.
-- Keep ordinary startup and UI editing separate from initialization. Changed seed assets never silently update existing activities.
-- Document disposable reset as a separate explicit operator operation against a named isolated target, absent from the web app. Do not implement infrastructure lifecycle orchestration.
-
-**Verification:** Disposable Postgres checks for fresh, empty, repeated, concurrent, failed and non-empty-target cases; prove edited content survives retries/startup.
-
-## CURU-015 — Validate trusted JWTs and map an internal principal
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: CURU-F003
-- Depends on: CURU-002, CURU-014
-
-**Objective:** Implement the accepted authentication adapter with standard maintained libraries.
-
-**Acceptance criteria:**
-
-- Implement the standard OAuth JWT access-token profile and validate its type/required claims, cryptographic signature, configured issuer/resource audience, allowed algorithms and required temporal claims before mapping a principal. No bespoke Curu token type or gateway reissuance is required for a suitable existing access token.
-- Make the supported validation profile an explicit deployment setting, never selected by an unverified token or weakened by fallback. Do not build a generic profile framework; provider-specific support is added only for a concrete reviewed integration need, with wrong-kind rejection fixtures.
-- Resolve signing keys only through configured trusted material/endpoints with bounded rotation/failure behavior. Reject unsigned, substituted, wrong-purpose, wrong-profile, malformed, expired and untrusted tokens.
-- Keep raw JWTs/provider claim names outside application/domain behavior. Use stable external identity rather than editable email/display names.
-- Do not implement login, JWT issuance, token exchange, a production signer, or an identity-provider integration inside Curu.
-
-**Verification:** Local signing fixtures prove standard-profile success for both access-token media-type forms and their case-insensitive equivalents; missing/wrong type or required claims; rejection of same-issuer ID tokens, wrong-purpose tokens, unsupported profiles and fallback attempts; wrong issuer/audience/key/algorithm; expiry; and rotation-overlap behavior. No real login, gateway token issuer or cloud resource is needed.
-
-## CURU-020 — Enforce Curu's single-owner authorization policy
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: CURU-F003
-- Depends on: CURU-015, CURU-014
-
-**Objective:** Authorize use of the application's private data independently of authentication success.
-
-**Acceptance criteria:**
-
-- Map the accepted owner binding to a small internal policy and apply it consistently at application use-case boundaries.
-- Unknown authenticated subjects cannot read or mutate Curu data, including guessed object URLs, HTMX routes, archives and recovery drafts.
-- Treat token role/group claims as inputs only where the agreed contract explicitly maps them; deny by default.
-- Provide explicit unauthenticated/unauthorized behavior and the minimal safe health exception defined by the contract. Do not add RBAC administration or multi-tenancy.
-
-**Verification:** Principal/policy and handler tests distinguish missing/invalid credentials, valid but unauthorized identity, and the authorized owner; prove no alternate route bypass.
-
-## CURU-016 — Establish protected browser and HTMX request handling
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: CURU-F003
-- Depends on: CURU-020
-
-**Objective:** Deliver the shared request protections used by every data-backed page and mutation.
-
-**Acceptance criteria:**
-
-- Implement the accepted CSRF/origin/proxy-trust contract for browser traffic, including when the gateway injects Authorization. GET is read-only.
-- Use escaped templates and safely rendered Markdown, bounded validated inputs, parameterized queries, and secret-safe logging/errors.
-- Handle missing, invalid and expired authentication with the contract status and Bearer challenge, without disguising an expired-token save as successful or silently discarding an open editor.
-- Document gateway responsibilities for TLS, cookies, login/logout, identity-token forwarding and stripping conflicting client headers; no provider-specific gateway deployment.
-
-**Verification:** Normal and HTMX request tests cover rejected cross-origin/invalid mutations, safe content rendering, input errors, missing/invalid/expired authentication with the required challenge, preserved editor input, and secret-free output.
-
-## CURU-013 — Demonstrate the application data recovery contract
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: CURU-F002
-- Depends on: CURU-004, CURU-015
-
-**Objective:** Verify that Curu can recover using the external database service's backup/restore capability.
-
-**Acceptance criteria:**
-
-- Document supported schema/application compatibility, included datasets, credential handling, trust reconfiguration, and post-restore validation.
-- Exercise a backup/restore into an isolated disposable target, retaining edited content and bootstrap metadata. Extend fixtures when later Tasks introduce plans/templates/recovery drafts.
-- Keep backup scheduling, retention/storage provisioning and managed-service operation with the delivery/data service; Curu supplies its recovery requirements and checks.
-- No unattended operation on real retained data, cloud infrastructure creation, or restore over an operator's existing dataset.
-
-**Verification:** A reproducible isolated Postgres restore exercise and assertions against original application content; report what was actually tested.
-
-## CURU-005 — Browse and search the current activity library
-
-- Kind: task
-- Status: delivered
-- Priority: high
-- Parent: CURU-F004
-- Depends on: CURU-004, CURU-016
-
-**Objective:** Expose protected library list/detail pages and basic discovery.
-
-**Acceptance criteria:**
-
-- Show current seed or user content clearly, including instructions/progressions and meaningful extra content.
-- Provide basic title/text search, useful empty states and stable links independent of title renaming.
-- Do not require rugby classification for an activity or treat source-file grouping as a session stage.
-- Use the shared authentication, authorization, rendering and request protections.
-
-**Verification:** Repository/query and browser/handler checks for known items, empty library, search, complete detail content and denied access.
+- Select one bounded `Kind: task` from this application roadmap at a time. Deployment work uses `deploy/roadmap.md` and its CDP IDs; do not combine the two backlogs or infer that a runner discovers the deployment roadmap.
+- Preserve all existing IDs. Source is the truth of implemented behavior; `capabilities.md` records delivered scope and provenance. A ready task is planned work, not delivered behavior or operator acceptance.
+- Each candidate includes affected contracts/documentation, focused verification, and roadmap reconciliation. Keep migrations, initialization, ordinary saves, recovery, and deployment authority separate. Do not use the old Curu prototype as an implementation source.
+- Chris owns material product choices. The progression-model choice is settled for CURU-036 in this roadmap; implementation details within that choice are routine task work. New material choices must be recorded explicitly.
+- No paid provider call, real retained-data reset, fabricated field trial, or automatic push/deploy is implied by a Task. The documented Go suite and server build remain mandatory for Go changes. Actual phone/on-field and deployment outcomes remain separate operator evidence.
+- Non-goals remain microservices, event buses, GraphQL, SPA framework, athlete tracking, attendance/analytics, AI recommendations, public signup, collaboration/multi-tenancy, rich CMS, template inheritance, revision-history browsers, PDF service, calendar/media/native app, drag-and-drop, offline sync, and automatic conflict merge.
+
+## Active tasks
 
 ## CURU-033 — Make edit and library navigation explicit
 
@@ -458,39 +116,39 @@ CURU-009 delivered independent duplication, CURU-026 delivered the accepted temp
 - Status: planned
 - Priority: medium
 - Parent: none
-- Depends on: none
+- Depends on: CURU-036
 
 **Objective:** Respond to operator finding #19 that the empty coaching Markdown field provides too little guidance for a new activity.
 
 **Acceptance criteria:**
 
 - Agree a small set of suggested headings and instructions with the product owner within this Task, then show them as editable guidance or a deliberate insert action. Do not silently persist example text as authored content.
-- Keep the existing metadata, optional classification, Markdown safety boundary, and progressions intact until their separate field-policy decision. Existing activities and drafts must not be rewritten.
+- Keep the existing metadata, optional classification, and Markdown safety boundary intact. Coordinate the starter guidance with CURU-036's settled progression model; existing activities and drafts must not be rewritten by this Task.
 
 **Verification:** Focused new/edit/recovery form checks plus a human review of the proposed starter wording; mandatory Go suite and build if code changes.
 
-## CURU-036 — Decide the role of separate activity progressions
+## CURU-036 — Fold activity progressions into coaching Markdown
 
 - Kind: task
-- Status: planned
-- Priority: medium
+- Status: ready
+- Priority: high
 - Parent: none
 - Depends on: none
 
-**Objective:** Resolve operator finding #20's objection to special progression fields. Separate progression rows are an implemented and accepted part of activities, copied placement snapshots, templates, seed data, and recovery manifests; removing them is a material product/data decision.
+**Decision and objective:** Chris has decided that separate activity progression fields and rows are the wrong model for the active MVP. Progressions belong in the activity's Coaching content (Markdown). This supersedes the earlier accepted structured-progression design; this Task implements the correction rather than seeking another product decision. No deployment or persistent user data remains beyond the seeded library, so compatibility with hypothetical retained user records is not an acceptance gate. Preserve the useful seed content and the repository's explicit data lifecycle.
 
 **Acceptance criteria:**
 
-- Present a bounded choice between keeping structured progressions with improved authoring and folding them into coaching Markdown. Show consequences for existing seed/user content, order/duration semantics, saved session/template snapshots, recovery drafts, imports, migrations, and export/restore.
-- Record Chris's explicit decision and reconcile the affected product/field contracts. Do not alter stored progressions or silently migrate retained content in this decision Task; any approved implementation receives a separately bounded Task.
+- Make Coaching content the single editable source for progression instructions in an activity. Remove separate progression authoring and presentation controls, and represent progression order, titles, and any useful duration guidance in readable Markdown without silently dropping information from the 110 seeded progression inputs.
+- Reconcile activity, plan-owned placement, template, recovery-draft, seed, migration, repository, and recovery-manifest behavior with that model. Saved plans and templates remain independent snapshots of usable activity content; library edits must not rewrite them. Do not introduce a hidden library lookup or a provider dependency.
+- Use explicit forward schema and seed changes with appropriate version/grant/restore checks. Do not rewrite applied migration history, reset an operator dataset, or retain obsolete progression tables/API fields merely for a deployed-data compatibility scenario that does not exist. Handle any disposable fixtures and seeded installations deliberately.
+- Reconcile `doc/product-baseline.md`, `doc/implementation-design.md`, `doc/template-field-policy.md`, `doc/seed-library.md`, `capabilities.md`, README/operator commands if affected, and this roadmap. Distinguish the previously implemented model from the new MVP contract until this Task is delivered.
 
-**Verification:** Source-bound field inventory and representative before/after examples reviewed by the product owner. No runtime behavior is claimed by the decision Task.
+**Verification:** Mandatory `go test ./...` and `go build ./cmd/curu`; focused browser, seed-content, snapshot/template isolation, migration/grant, recovery-draft, and disposable PostgreSQL restore checks. Demonstrate that all seeded progression instructions remain usable in activity details and copied plans. No live deployment or persistent user-data migration outcome is claimed.
 
 ## Next task boundary
 
-CURU-001 through CURU-006 and their security/data prerequisites delivered the documented application foundation, protected library, and owner-scoped freeform session aggregates. CURU-007 delivered ordinary placement and copied-progression records, atomic owner-scoped copying of current activity content/recommendations/provenance, stable block identity across session saves, library-independent rendering, restricted runtime grants, and complete recovery-manifest coverage. CURU-023 delivered in-context selection, revision-checked add/replace/move/remove actions, plan-local notes, property-preserving source replacement and library-isolated removal. CURU-024 delivered transactional move-up/down ordering for blocks and placements with boundary-safe controls and retained editor context. CURU-008 delivered optional plan-local durations, session/block allocations, complete/partial totals, and non-blocking timing feedback. CURU-025 delivered bounded durable recovery copies for stale complete-session saves and structural actions. CURU-018 delivered the phone-oriented reading surface and operator checklist. CURU-009 delivered revision-checked deep duplication of current and deliberately selected archived sessions into independent undated plans. CURU-026 delivered the reviewed reusable/occurrence field map. CURU-010 delivered independent reusable-template conversion, editing, archive/restore and conflict recovery. CURU-027 delivered revision-checked independent sessions from current or deliberately selected archived templates with occurrence fields cleared and stored snapshots copied without library refresh. CURU-011 delivered predictable current/archive library filters and in-place planning discovery. CURU-028 repaired browser activity submit targeting and added actual-button Chrome evidence for create, edit, recovery, fresh reads, and rejection preservation. CURU-029 preserved placed titles and complete submitted session context in rejected structural-action responses, added specific no-save feedback, and verified unchanged authoritative membership/revision for duplicate source placements. CURU-030 put shared activity discovery beside its initiating saved block or placement and gave every placement exact-ID replace, move, remove, and reorder controls while preserving the existing revision-checked transaction and submitted editor. CURU-031 added a new named block and its chosen initial activity in the same revision-checked transaction while retaining empty-block saves and conflict recovery. CURU-032 is delivered; CURU-033 through CURU-036 remain planned follow-ups. CURU-012 is delivered as the evidence package; actual coaching acceptance remains pending.
-
-CURU-001 records accepted product boundaries; CURU-014's accepted design contract is recorded in `doc/integration-contract.md`; CURU-026's accepted template conversion policy is recorded in `doc/template-field-policy.md`. CURU-010 and CURU-027 implement both conversion directions without reopening the field policy.
+CURU-036 is ready as the first application task to select because Chris has settled the progression-model decision during active MVP development. CURU-033 through CURU-035 remain planned follow-ups for navigation, scalable session activity discovery, and new-activity guidance. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
 
 ## 2026-11-23 Operator Findings
 

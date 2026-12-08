@@ -300,4 +300,4 @@ _Delivered by CURU-027._
 - Delivery: CURU-012
 - Evidence report: [`doc/mvp-acceptance.md`](doc/mvp-acceptance.md) records the executed application/build/chart/static checks, the bounded operator walkthrough, supplied 2026-11-23 feedback, and the distinction between automated evidence, operator observations, and pending coaching acceptance.
 - Verification: `go test ./...`, `go build ./cmd/curu`, `./deploy/helm/curu/tests/validate.sh`, and `./deploy/scripts/validate-deployment.sh --static-only` passed for this candidate. Disposable PostgreSQL and full kind integration were not run because no disposable database target was configured; the report makes no live deployment, phone, target-laptop, or coaching-acceptance claim.
-- Boundary: CURU-012 does not accept the MVP or a milestone. CURU-033 through CURU-036 remain planned bounded follow-ups, and Chris's actual coaching-session acceptance remains pending.
+- Boundary: CURU-012 does not accept the MVP or a milestone. Current follow-up readiness is tracked in `roadmap.md`; Chris's actual coaching-session acceptance remains pending.
