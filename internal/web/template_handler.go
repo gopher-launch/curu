@@ -176,10 +176,14 @@ func (h *handler) editTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 	data := sessionFormFromItem(h.page(r, "Edit "+item.Title+" · Curu"), item)
 	data.Template, data.BasePath, data.Heading, data.Action = true, "/templates", "Edit template", "/templates/"+item.ID
-	data.Activities, err = h.sessionEditorActivities(r.Context(), principal)
+	activities, err := h.sessionEditorActivities(r.Context(), principal)
 	if err != nil {
 		h.serverError(w, "list activities for template editor", err)
 		return
+	}
+	data.Activities, data.HasMore = pageActivityViews(activities)
+	if data.HasMore {
+		data.NextOffset = sessionActivityPageSize
 	}
 	if r.URL.Query().Get("created") == "1" {
 		data.Status = "Template created as an independent reusable copy."
@@ -275,7 +279,10 @@ func (h *handler) changeTemplatePlacements(w http.ResponseWriter, r *http.Reques
 		h.serverError(w, "list activities for submitted template editor", listErr)
 		return
 	}
-	data.Activities = activities
+	data.Activities, data.HasMore = pageActivityViews(activities)
+	if data.HasMore {
+		data.NextOffset = sessionActivityPageSize
+	}
 	revision, err := strconv.ParseInt(data.Revision, 10, 64)
 	if err != nil || revision < 1 {
 		data.ErrorSummary = "Reload the template before changing reusable content."

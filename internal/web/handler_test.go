@@ -176,6 +176,91 @@ func TestActivityDiscoveryFiltersPreserveContextAndRejectInvalidRanges(t *testin
 	}
 }
 
+func TestSessionActivityDiscoveryBoundsPagesEmptyResultsAndOwnerAccess(t *testing.T) {
+	t.Parallel()
+	const sessionID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	items := make([]activity.Summary, 101)
+	for i := range items {
+		items[i] = activity.Summary{ID: fmt.Sprintf("%08d-0000-4000-8000-%012d", i+1, i+1), OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: fmt.Sprintf("Activity %03d", i)}
+	}
+	library := &fakeActivityLibrary{items: items, honorQueryBounds: true}
+	planner := &fakeSessionPlanner{item: session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Plan", Revision: 1, Blocks: []session.Block{{ID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", Name: "Main"}}}}
+	handler := newTestHandlerWithSessionsAndLibrary(t, planner, library)
+
+	get := func(path, token string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request.Header.Set("Authorization", token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response
+	}
+	first := get("/sessions/"+sessionID+"/activity-discovery?offset=0", "Bearer owner")
+	if first.Code != http.StatusOK {
+		t.Fatalf("first page status = %d; body = %q", first.Code, first.Body.String())
+	}
+	firstBody := first.Body.String()
+	if strings.Count(firstBody, `name="activity_id"`) != 50 || !strings.Contains(firstBody, `id="activity-discovery-more" data-next-offset="50"`) || strings.Contains(firstBody, "Activity 050") {
+		t.Fatalf("first page was not bounded/reachable: %q", firstBody)
+	}
+	second := get("/sessions/"+sessionID+"/activity-discovery?offset=50", "Bearer owner")
+	secondBody := second.Body.String()
+	if second.Code != http.StatusOK || !strings.Contains(secondBody, "Activity 050") || !strings.Contains(secondBody, "Activity 099") || strings.Contains(secondBody, "Activity 049") || strings.Contains(secondBody, "Activity 100") {
+		t.Fatalf("second page ordering/boundary incorrect: %d %q", second.Code, secondBody)
+	}
+	last := get("/sessions/"+sessionID+"/activity-discovery?offset=100", "Bearer owner")
+	if last.Code != http.StatusOK || strings.Count(last.Body.String(), `name="activity_id"`) != 1 || strings.Contains(last.Body.String(), "activity-discovery-more") || !strings.Contains(last.Body.String(), "Activity 100") {
+		t.Fatalf("last page incorrect: %d %q", last.Code, last.Body.String())
+	}
+	empty := get("/sessions/"+sessionID+"/activity-discovery?q=missing&offset=0", "Bearer owner")
+	if empty.Code != http.StatusOK || !strings.Contains(empty.Body.String(), `role="status"`) || !strings.Contains(empty.Body.String(), "No current activities match") {
+		t.Fatalf("empty discovery state missing: %d %q", empty.Code, empty.Body.String())
+	}
+	denied := get("/sessions/"+sessionID+"/activity-discovery?offset=0", "Bearer stranger")
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("other owner discovery status = %d; body = %q", denied.Code, denied.Body.String())
+	}
+
+	cookie := csrfCookie(t, handler)
+	values := "title=Plan&intent=&revision=1&block_id=cccccccc-cccc-4ccc-8ccc-cccccccccccc&block_name=Main&block_intent=&block_notes=&block_observation_lens=&block_allocation_seconds=&activity_id=" + items[50].ID + "&add_to_block=cccccccc-cccc-4ccc-8ccc-cccccccccccc&csrf_token=" + cookie.Value
+	request := newOwnerMutation(t, cookie, "/sessions/"+sessionID+"/placements", values)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusSeeOther || planner.action.ActivityID != items[50].ID {
+		t.Fatalf("later-page selection was not placed: status=%d action=%+v", response.Code, planner.action)
+	}
+}
+
+func TestSessionAndTemplateEditorsRenderBoundedDiscoveryIncludingEmptyState(t *testing.T) {
+	t.Parallel()
+	const (
+		sessionID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockID   = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	)
+	items := make([]activity.Summary, 51)
+	for i := range items {
+		items[i] = activity.Summary{ID: fmt.Sprintf("%08d-0000-4000-8000-%012d", i+1, i+1), OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: fmt.Sprintf("Activity %03d", i)}
+	}
+	planner := &fakeSessionPlanner{item: session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Plan", Revision: 1, Blocks: []session.Block{{ID: blockID, Name: "Main"}}}}
+	handler := newTestHandlerWithTemplatesAndLibrary(t, planner, &fakeActivityLibrary{items: items, honorQueryBounds: true})
+	request := httptest.NewRequest(http.MethodGet, "/templates/"+sessionID+"/edit", nil)
+	request.Header.Set("Authorization", "Bearer owner")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || strings.Count(response.Body.String(), `type="radio" name="activity_id"`) != 50 || !strings.Contains(response.Body.String(), `id="activity-discovery-more" data-next-offset="50"`) {
+		t.Fatalf("template editor paging missing: status=%d count=%d more=%t", response.Code, strings.Count(response.Body.String(), `type="radio" name="activity_id"`), strings.Contains(response.Body.String(), `id="activity-discovery-more" data-next-offset="50"`))
+	}
+
+	emptyPlanner := &fakeSessionPlanner{item: session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Empty", Revision: 1, Blocks: []session.Block{{ID: blockID, Name: "Main"}}}}
+	emptyHandler := newTestHandlerWithSessionsAndLibrary(t, emptyPlanner, &fakeActivityLibrary{honorQueryBounds: true})
+	emptyRequest := httptest.NewRequest(http.MethodGet, "/sessions/"+sessionID+"/edit", nil)
+	emptyRequest.Header.Set("Authorization", "Bearer owner")
+	emptyResponse := httptest.NewRecorder()
+	emptyHandler.ServeHTTP(emptyResponse, emptyRequest)
+	if emptyResponse.Code != http.StatusOK || !strings.Contains(emptyResponse.Body.String(), `role="status"`) || !strings.Contains(emptyResponse.Body.String(), "No current activities match") {
+		t.Fatalf("initial empty editor state missing: %d %q", emptyResponse.Code, emptyResponse.Body.String())
+	}
+}
+
 func TestSessionCreateEditConflictPreservesCompleteSubmission(t *testing.T) {
 	t.Parallel()
 	const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
@@ -1792,6 +1877,7 @@ type fakeActivityLibrary struct {
 	draftErr             error
 	persist              bool
 	conflictRevision     int64
+	honorQueryBounds     bool
 }
 
 func (l *fakeActivityLibrary) ListRecoveryDrafts(_ context.Context, principal authorization.Principal) ([]activity.RecoveryDraftSummary, error) {
@@ -1867,7 +1953,25 @@ func (l *fakeActivityLibrary) List(_ context.Context, principal authorization.Pr
 	l.calls++
 	l.operation = "list-current"
 	l.principal, l.search, l.query = principal, query.Search, query
-	return l.items, l.err
+	if l.err != nil || !l.honorQueryBounds {
+		return l.items, l.err
+	}
+	filtered := make([]activity.Summary, 0, len(l.items))
+	for _, item := range l.items {
+		if query.Search != "" && !strings.Contains(strings.ToLower(item.Title+" "+item.Summary), strings.ToLower(query.Search)) {
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	start := query.Offset
+	if start > len(filtered) {
+		start = len(filtered)
+	}
+	end := len(filtered)
+	if query.Limit > 0 && start+query.Limit < end {
+		end = start + query.Limit
+	}
+	return filtered[start:end], nil
 }
 
 func (l *fakeActivityLibrary) ListArchived(_ context.Context, principal authorization.Principal, query activity.Query) ([]activity.Summary, error) {
@@ -2046,12 +2150,16 @@ func newTestHandlerWithSessionsAndLibrary(t *testing.T, planner sessionPlanner, 
 }
 
 func newTestHandlerWithTemplates(t *testing.T, planner *fakeSessionPlanner) http.Handler {
+	return newTestHandlerWithTemplatesAndLibrary(t, planner, &fakeActivityLibrary{})
+}
+
+func newTestHandlerWithTemplatesAndLibrary(t *testing.T, planner *fakeSessionPlanner, library activityLibrary) http.Handler {
 	t.Helper()
 	policy, err := authorization.NewPolicy(authorization.ExternalIdentity{Issuer: "https://issuer.example/tenant", Subject: "coach-123"}, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), func() bool { return true }, fakeAuthenticator{}, policy, &fakeActivityLibrary{}, planner, BrowserConfig{PublicOrigin: "https://curu.example"}, planner)
+	handler, err := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), func() bool { return true }, fakeAuthenticator{}, policy, library, planner, BrowserConfig{PublicOrigin: "https://curu.example"}, planner)
 	if err != nil {
 		t.Fatal(err)
 	}
