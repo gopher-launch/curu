@@ -93,6 +93,60 @@ func TestBrowserCreatesBlockWithInitialActivity(t *testing.T) {
 	}
 }
 
+func TestBrowserShowsAndSelectsLaterActivityDiscoveryPage(t *testing.T) {
+	browserPath := findChrome(t)
+	const (
+		sessionID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+		blockID   = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	)
+	items := make([]activity.Summary, 51)
+	for index := range items {
+		items[index] = activity.Summary{ID: fmt.Sprintf("%08d-0000-4000-8000-%012d", index+1, index+1), OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: fmt.Sprintf("Browser activity %03d", index)}
+	}
+	planner := &fakeSessionPlanner{item: session.Session{ID: sessionID, OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Plan", Revision: 1, Blocks: []session.Block{{ID: blockID, Name: "Main"}}}}
+	application := newTestHandlerWithSessionsAndLibrary(t, planner, &fakeActivityLibrary{items: items, honorQueryBounds: true})
+	posted := make(chan browserRequestResult, 1)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set("Authorization", "Bearer owner")
+		if r.Method == http.MethodPost {
+			r.Header.Set("Origin", "https://curu.example")
+		}
+		capture := &browserStatusWriter{ResponseWriter: w}
+		application.ServeHTTP(capture, r)
+		if r.Method == http.MethodPost {
+			posted <- browserRequestResult{path: r.URL.Path, status: capture.status}
+		}
+	}))
+	defer server.Close()
+
+	allocatorOptions := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(browserPath), chromedp.Flag("ignore-certificate-errors", true))
+	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), allocatorOptions...)
+	defer cancelAllocator()
+	browser, cancelBrowser := chromedp.NewContext(allocator)
+	defer cancelBrowser()
+	ctx, cancel := context.WithTimeout(browser, 30*time.Second)
+	defer cancel()
+
+	laterID := items[50].ID
+	var initialCount, expandedCount int
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
+		chromedp.Click(`button[data-picker-action="add"][data-picker-target="`+blockID+`"]`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelectorAll('#activity-discovery-results input[type="radio"]').length`, &initialCount),
+		chromedp.Click(`#activity-discovery-more`, chromedp.ByQuery),
+		chromedp.WaitVisible(`input[name="activity_id"][value="`+laterID+`"]`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelectorAll('#activity-discovery-results input[type="radio"]').length`, &expandedCount),
+		chromedp.Click(`input[name="activity_id"][value="`+laterID+`"]`, chromedp.ByQuery),
+		chromedp.Click(`#activity-action-submit`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("show and select later discovery page through browser: %v", err)
+	}
+	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusSeeOther)
+	if planner.action.Kind != session.AddPlacementAction || planner.action.ActivityID != laterID || initialCount != 50 || expandedCount != 51 {
+		t.Fatalf("browser discovery initial=%d expanded=%d action=%+v", initialCount, expandedCount, planner.action)
+	}
+}
+
 func TestBrowserRetainsUnavailableInitialActivityForRecovery(t *testing.T) {
 	browserPath := findChrome(t)
 	const (

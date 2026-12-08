@@ -3,7 +3,7 @@
 <div id="activity-discovery-content" aria-live="polite">
   <p class="muted">Discovery controls filter in place without submitting, reloading, marking plan content dirty, or participating in plan validation.</p>
   <p class="muted" hidden>duration&gt;=minimum</p>
-  <p id="activity-filter-empty" class="muted" hidden>No current activities match all active discovery criteria. Broaden a search or filter.</p>
+  <p class="muted" hidden>No current activities match all active discovery criteria. Broaden a search or filter.</p>
   {{if .Activities}}
     <div id="activity-choices">
       {{range .Activities}}<label class="activity-choice" data-activity-search="{{.Title}} {{.Summary}}" data-activity-phase="{{.Phase}}" data-activity-theme="{{.Theme}}" data-activity-tags="{{.Tags}}" data-activity-duration="{{.DurationSeconds}}"><input type="radio" name="activity_id" value="{{.ID}}"{{if eq .ID $.SelectedActivityID}} checked{{end}}> <strong>{{.Title}}</strong>{{if .Summary}} — {{.Summary}}{{end}}{{if .Duration}} <span class="muted">({{.Duration}} recommended)</span>{{end}}</label>{{end}}

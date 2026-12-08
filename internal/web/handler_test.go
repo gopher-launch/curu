@@ -256,7 +256,7 @@ func TestSessionAndTemplateEditorsRenderBoundedDiscoveryIncludingEmptyState(t *t
 	emptyRequest.Header.Set("Authorization", "Bearer owner")
 	emptyResponse := httptest.NewRecorder()
 	emptyHandler.ServeHTTP(emptyResponse, emptyRequest)
-	if emptyResponse.Code != http.StatusOK || !strings.Contains(emptyResponse.Body.String(), `role="status"`) || !strings.Contains(emptyResponse.Body.String(), "No current activities match") {
+	if emptyResponse.Code != http.StatusOK || strings.Count(emptyResponse.Body.String(), `id="activity-filter-empty"`) != 1 || !strings.Contains(emptyResponse.Body.String(), `role="status"`) || !strings.Contains(emptyResponse.Body.String(), "No current activities match") {
 		t.Fatalf("initial empty editor state missing: %d %q", emptyResponse.Code, emptyResponse.Body.String())
 	}
 }
