@@ -461,7 +461,7 @@ func TestSessionDetailRendersPlacementSnapshotWithoutLibraryLookup(t *testing.T)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	body := response.Body.String()
-	for _, wanted := range []string{"Snapshot plan", "Copied activity", "Saved summary", "Plan duration:</strong> 1 minute", "Recommended duration: 75 seconds", "Plan-local notes:</strong> Watch the defensive line", "Arrival", "Scanning", "ball", "<strong>cones</strong>", "Harder", "Add pressure."} {
+	for _, wanted := range []string{"Snapshot plan", "Copied activity", "Saved summary", "Plan duration:</strong> 1 minute", "Recommended duration: 75 seconds", "Plan-local notes:</strong> Watch the defensive line", "Arrival", "Scanning", "ball", "<strong>cones</strong>"} {
 		if response.Code != http.StatusOK || !strings.Contains(body, wanted) {
 			t.Fatalf("snapshot detail omitted %q: status %d body %q", wanted, response.Code, body)
 		}
@@ -525,7 +525,7 @@ func TestPhoneSessionReaderWalksCompleteReferencePlan(t *testing.T) {
 		`id="block-cccccccc-cccc-4ccc-8ccc-000000000002"`,
 		`href="#activity-dddddddd-dddd-4ddd-8ddd-000000000004"`,
 		"Arrival", "Dynamic warmup", "Main block 4", "Constraint game", "Reflection and cheer", "Cooldown and stretch",
-		"Keep the group moving and scan for support.", "Add pressure when ready.", "Back to plan outline",
+		"Keep the group moving and scan for support.", "Back to plan outline",
 	} {
 		if response.Code != http.StatusOK || !strings.Contains(body, wanted) {
 			t.Fatalf("phone reader omitted %q: status=%d body=%q", wanted, response.Code, body)
@@ -934,7 +934,6 @@ func TestActivityDetailRendersCompleteSafeContent(t *testing.T) {
 		ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 		Title: "Known activity", Summary: "Useful summary", DurationSeconds: &duration,
 		ContentMarkdown: "## Setup\nUse **cones**.\n\n<script>private</script>\n\n[unsafe](javascript:alert(1))",
-		Progressions:    []activity.Progression{{Position: 0, Title: "Harder", ContentMarkdown: "Release hands."}},
 	}}
 	handler := newTestHandlerWithLibrary(t, library)
 	request := httptest.NewRequest(http.MethodGet, "/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", nil)
@@ -945,7 +944,7 @@ func TestActivityDetailRendersCompleteSafeContent(t *testing.T) {
 		t.Fatalf("status = %d; body = %q", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
-	for _, wanted := range []string{"Known activity", "Useful summary", "305 seconds", "<h2>Setup</h2>", "<strong>cones</strong>", "Progressions", "Harder", "Release hands."} {
+	for _, wanted := range []string{"Known activity", "Useful summary", "305 seconds", "<h2>Setup</h2>", "<strong>cones</strong>"} {
 		if !strings.Contains(body, wanted) {
 			t.Errorf("detail omitted %q: %q", wanted, body)
 		}
@@ -1069,7 +1068,7 @@ func TestActivityCreateExplicitSaveAndEditReopen(t *testing.T) {
 	library := &fakeActivityLibrary{item: activity.Activity{ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Renamed", Revision: 1}}
 	handler := newTestHandlerWithLibrary(t, library)
 	cookie := csrfCookie(t, handler)
-	form := "csrf_token=" + cookie.Value + "&title=Renamed&summary=Useful&duration_seconds=95&phase=Warmup&theme=Passing&tags=ball%2C+handling&content_markdown=%23%23+Setup&progression_title=Harder&progression_content_markdown=Add+pressure&progression_duration_seconds=30"
+	form := "csrf_token=" + cookie.Value + "&title=Renamed&summary=Useful&duration_seconds=95&phase=Warmup&theme=Passing&tags=ball%2C+handling&content_markdown=%23%23+Setup%0A%0A%23%23+Progression+1%0A%0AAdd+pressure"
 	request := httptest.NewRequest(http.MethodPost, "/activities", strings.NewReader(form))
 	request.Header.Set("Authorization", "Bearer owner")
 	request.Header.Set("Origin", "https://curu.example")
@@ -1080,7 +1079,7 @@ func TestActivityCreateExplicitSaveAndEditReopen(t *testing.T) {
 	if response.Code != http.StatusSeeOther || response.Header().Get("Location") != "/activities/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/edit?saved=1" {
 		t.Fatalf("create response = %d, location %q, body %q", response.Code, response.Header().Get("Location"), response.Body.String())
 	}
-	if library.input.Title != "Renamed" || library.input.DurationSeconds == nil || *library.input.DurationSeconds != 95 || len(library.input.Progressions) != 1 || len(library.input.Tags) != 2 {
+	if library.input.Title != "Renamed" || library.input.DurationSeconds == nil || *library.input.DurationSeconds != 95 || len(library.input.Progressions) != 0 || len(library.input.Tags) != 2 {
 		t.Fatalf("create input = %+v", library.input)
 	}
 
@@ -1141,7 +1140,7 @@ func TestLegacyProgressionDurationTotalConvertsToDurationFields(t *testing.T) {
 	library := &fakeActivityLibrary{item: activity.Activity{ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Revision: 1}}
 	handler := newTestHandlerWithLibrary(t, library)
 	cookie := csrfCookie(t, handler)
-	form := "csrf_token=" + cookie.Value + "&title=Legacy&content_markdown=Content&duration_seconds=&progression_title=Harder&progression_content_markdown=Pressure&progression_duration_seconds=3600"
+	form := "csrf_token=" + cookie.Value + "&title=Legacy&content_markdown=Content&duration_seconds="
 	request := httptest.NewRequest(http.MethodPost, "/activities", strings.NewReader(form))
 	request.Header.Set("Authorization", "Bearer owner")
 	request.Header.Set("Origin", "https://curu.example")
@@ -1149,7 +1148,7 @@ func TestLegacyProgressionDurationTotalConvertsToDurationFields(t *testing.T) {
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusSeeOther || library.input.DurationSeconds != nil || len(library.input.Progressions) != 1 || library.input.Progressions[0].DurationSeconds == nil || *library.input.Progressions[0].DurationSeconds != 3600 {
+	if response.Code != http.StatusSeeOther || library.input.DurationSeconds != nil || len(library.input.Progressions) != 0 {
 		t.Fatalf("legacy duration response=%d input=%+v", response.Code, library.input)
 	}
 }
@@ -1331,7 +1330,7 @@ func TestActivityConflictRecoveryDraftSaveReopenAndDiscard(t *testing.T) {
 	if saveResponse.Code != http.StatusSeeOther || saveResponse.Header().Get("Location") != "/recovery-drafts/"+draftID+"?saved=1" {
 		t.Fatalf("draft save response = %d, location %q, body %q", saveResponse.Code, saveResponse.Header().Get("Location"), saveResponse.Body.String())
 	}
-	if library.operation != "save-draft" || library.id != activityID || library.revision != 3 || library.input.ContentMarkdown != "Exact unsaved notes" || len(library.input.Progressions) != 1 || library.input.Progressions[0].ContentMarkdown != "Recovered progression" {
+	if library.operation != "save-draft" || library.id != activityID || library.revision != 3 || library.input.ContentMarkdown != "Exact unsaved notes" || len(library.input.Progressions) != 0 {
 		t.Fatalf("saved draft call = %q/%q/%d/%+v", library.operation, library.id, library.revision, library.input)
 	}
 
@@ -1339,7 +1338,7 @@ func TestActivityConflictRecoveryDraftSaveReopenAndDiscard(t *testing.T) {
 	reopen.Header.Set("Authorization", "Bearer owner")
 	reopenResponse := httptest.NewRecorder()
 	handler.ServeHTTP(reopenResponse, reopen)
-	for _, wanted := range []string{"Recovery draft saved", "current activity was not changed", "Submitted", "Exact unsaved notes", "Recovered progression", "Discard recovery draft"} {
+	for _, wanted := range []string{"Recovery draft saved", "current activity was not changed", "Submitted", "Exact unsaved notes", "Discard recovery draft"} {
 		if !strings.Contains(reopenResponse.Body.String(), wanted) {
 			t.Errorf("reopened draft omitted %q: %q", wanted, reopenResponse.Body.String())
 		}

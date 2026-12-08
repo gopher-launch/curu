@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
+	"strings"
 )
 
 const (
@@ -61,10 +63,31 @@ func Load() (Library, error) {
 	if err := json.Unmarshal(content, &library); err != nil {
 		return Library{}, fmt.Errorf("decode embedded seed library: %w", err)
 	}
+	// Progression inputs are retained in the asset for provenance checks, but
+	// the usable seed content is now one editable Markdown document. This
+	// makes the migration safe to review before the legacy rows are removed.
+	for index := range library.Activities {
+		library.Activities[index].ContentMarkdown = coachingMarkdown(library.Activities[index])
+	}
 	if err := validate(library); err != nil {
 		return Library{}, fmt.Errorf("validate embedded seed library: %w", err)
 	}
 	return library, nil
+}
+
+func coachingMarkdown(item Activity) string {
+	content := strings.TrimRight(item.ContentMarkdown, "\n")
+	for index, progression := range item.Progressions {
+		content += "\n\n## Progression " + strconv.Itoa(index+1)
+		if progression.Title != "" {
+			content += ": " + progression.Title
+		}
+		if progression.DurationSeconds != nil {
+			content += "\n\n*Recommended duration: " + strconv.Itoa(*progression.DurationSeconds) + " seconds.*"
+		}
+		content += "\n\n" + strings.TrimSpace(progression.ContentMarkdown)
+	}
+	return content
 }
 
 func validate(library Library) error {

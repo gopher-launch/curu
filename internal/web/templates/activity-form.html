@@ -33,25 +33,6 @@
     <label for="content-markdown">Coaching content (Markdown)</label>
     <textarea id="content-markdown" name="content_markdown" maxlength="100000">{{.ContentMarkdown}}</textarea>
 
-    <fieldset>
-      <legend>Progressions</legend>
-      <p class="muted">Edit the existing rows. Leave the final row blank if no additional progression is needed.</p>
-      {{range .Progressions}}
-        <section class="progression-editor">
-          <label>Progression title</label>
-          <input name="progression_title" type="text" maxlength="200" value="{{.Title}}">
-          <label>Progression coaching content (Markdown)</label>
-          <textarea name="progression_content_markdown" maxlength="100000">{{.ContentMarkdown}}</textarea>
-          <label>Progression duration (optional)</label>
-          <span class="duration-fields"><input name="progression_duration_hours" type="number" min="0" max="24" step="1" inputmode="numeric" aria-label="Progression duration hours" placeholder="00" value="{{.DurationHours}}">h:
-          <input name="progression_duration_minutes" type="number" min="0" max="59" step="1" inputmode="numeric" aria-label="Progression duration minutes" placeholder="00" value="{{.DurationMinutes}}">m</span>
-          <label>Additional seconds (only needed for an existing second-precise value)</label>
-          <input name="progression_duration_seconds_remainder" type="number" min="0" max="59" step="1" inputmode="numeric" value="{{.DurationRemainderSeconds}}">
-        </section>
-      {{end}}
-      <button type="button" id="add-progression">Add progression</button>
-    </fieldset>
-
     <button type="submit">{{.SaveLabel}}</button>
     {{if .Conflict}}<button type="submit" formaction="{{.DraftAction}}">Save separate recovery draft</button> <a href="/activities/{{.SourceActivityID}}/edit">Open latest activity without saving a draft</a>{{end}}
   </form>
@@ -107,14 +88,6 @@
       } catch (_) {
         saveState.textContent = "Save failed. Your unsaved changes remain; retry deliberately.";
       }
-    });
-    document.getElementById("add-progression").addEventListener("click", function () {
-      var editors = document.querySelectorAll(".progression-editor");
-      if (editors.length >= 50) return;
-      var copy = editors[editors.length - 1].cloneNode(true);
-      copy.querySelectorAll("input, textarea").forEach(function (field) { field.value = ""; });
-      this.before(copy);
-      document.getElementById("save-state").textContent = "Unsaved changes.";
     });
   </script>
 {{template "layout-end" .}}{{end}}

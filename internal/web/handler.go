@@ -431,23 +431,11 @@ func (h *handler) activityDetailState(w http.ResponseWriter, r *http.Request, ar
 		h.serverError(w, "render activity", err)
 		return
 	}
-	progressions := make([]progressionView, len(item.Progressions))
-	for index, progression := range item.Progressions {
-		rendered, err := RenderMarkdown(progression.ContentMarkdown)
-		if err != nil {
-			h.serverError(w, "render activity progression", err)
-			return
-		}
-		progressions[index] = progressionView{
-			Position: progression.Position + 1, Title: progression.Title,
-			Content: rendered, Duration: formatDuration(progression.DurationSeconds),
-		}
-	}
 	h.render(w, "activity-detail", activityDetailData{
 		pageData: h.page(r, item.Title+" · Curu"), ID: item.ID, Title: item.Title,
 		Summary: item.Summary, Content: content, Duration: formatDuration(item.DurationSeconds),
 		Phase: item.Phase, Theme: item.Theme, Tags: item.Tags,
-		Progressions: progressions, Revision: item.Revision, Archived: archived,
+		Revision: item.Revision, Archived: archived,
 		BackURL: activityListURL(archived, query),
 	})
 }
@@ -531,7 +519,7 @@ func (h *handler) parseActionRevision(w http.ResponseWriter, r *http.Request) (i
 }
 
 func (h *handler) newActivity(w http.ResponseWriter, r *http.Request) {
-	h.render(w, "activity-form", activityFormData{pageData: h.page(r, "New activity · Curu"), Heading: "New activity", Action: "/activities", SaveLabel: "Create activity", Progressions: []progressionFormView{{}}})
+	h.render(w, "activity-form", activityFormData{pageData: h.page(r, "New activity · Curu"), Heading: "New activity", Action: "/activities", SaveLabel: "Create activity"})
 }
 
 func (h *handler) editActivity(w http.ResponseWriter, r *http.Request) {
@@ -785,32 +773,6 @@ func (h *handler) parseActivityForm(w http.ResponseWriter, r *http.Request, head
 			data.DurationHours, data.DurationMinutes, data.DurationRemainderSeconds = durationFormParts(&legacySeconds)
 		}
 	}
-	titles, contents := r.PostForm["progression_title"], r.PostForm["progression_content_markdown"]
-	hours, minutes, remainders := r.PostForm["progression_duration_hours"], r.PostForm["progression_duration_minutes"], r.PostForm["progression_duration_seconds_remainder"]
-	if len(hours) == 0 && len(minutes) == 0 && len(remainders) == 0 {
-		// Compatibility with an already-open editor from before CURU-032.
-		for _, legacyValue := range r.PostForm["progression_duration_seconds"] {
-			legacySeconds, legacyErr := strconv.Atoi(strings.TrimSpace(legacyValue))
-			if strings.TrimSpace(legacyValue) == "" {
-				hours = append(hours, "")
-				minutes = append(minutes, "")
-				remainders = append(remainders, "")
-			} else if legacyErr != nil {
-				hours = append(hours, legacyValue)
-				minutes = append(minutes, "")
-				remainders = append(remainders, "")
-			} else {
-				legacyHours, legacyMinutes, legacyRemainder := durationFormParts(&legacySeconds)
-				hours = append(hours, legacyHours)
-				minutes = append(minutes, legacyMinutes)
-				remainders = append(remainders, legacyRemainder)
-			}
-		}
-	}
-	if len(titles) != len(contents) || len(titles) != len(hours) || len(titles) != len(minutes) || len(titles) != len(remainders) || len(titles) > activity.MaxProgressions {
-		h.rejectInput(w, http.StatusBadRequest)
-		return activity.Input{}, data, false
-	}
 	input := activity.Input{Title: data.Title, Summary: data.Summary, ContentMarkdown: data.ContentMarkdown, Phase: data.Phase, Theme: data.Theme}
 	if strings.TrimSpace(data.Tags) != "" {
 		input.Tags = strings.Split(data.Tags, ",")
@@ -818,21 +780,6 @@ func (h *handler) parseActivityForm(w http.ResponseWriter, r *http.Request, head
 	input.DurationSeconds, err = parseDurationFields(data.DurationHours, data.DurationMinutes, data.DurationRemainderSeconds)
 	if err != nil {
 		data.ErrorSummary = "Duration must use hours, minutes, and optional seconds within the 24-hour limit, or be blank."
-	}
-	for index := range titles {
-		view := progressionFormView{Title: titles[index], ContentMarkdown: contents[index], DurationHours: hours[index], DurationMinutes: minutes[index], DurationRemainderSeconds: remainders[index]}
-		data.Progressions = append(data.Progressions, view)
-		if strings.TrimSpace(view.Title) == "" && strings.TrimSpace(view.ContentMarkdown) == "" && strings.TrimSpace(view.DurationHours) == "" && strings.TrimSpace(view.DurationMinutes) == "" && strings.TrimSpace(view.DurationRemainderSeconds) == "" {
-			continue
-		}
-		duration, durationErr := parseDurationFields(view.DurationHours, view.DurationMinutes, view.DurationRemainderSeconds)
-		if durationErr != nil {
-			data.ErrorSummary = "Progression durations must use hours, minutes, and optional seconds within the 24-hour limit, or be blank."
-		}
-		input.Progressions = append(input.Progressions, activity.ProgressionInput{Title: view.Title, ContentMarkdown: view.ContentMarkdown, DurationSeconds: duration})
-	}
-	if len(data.Progressions) == 0 {
-		data.Progressions = []progressionFormView{{}}
 	}
 	if data.ErrorSummary != "" {
 		h.renderStatus(w, "activity-form", data, http.StatusUnprocessableEntity)
@@ -873,9 +820,6 @@ func parseDurationFields(hoursValue, minutesValue, secondsValue string) (*int, e
 
 func formDataFromActivity(page pageData, item activity.Activity) activityFormData {
 	input := activity.Input{Title: item.Title, Summary: item.Summary, ContentMarkdown: item.ContentMarkdown, DurationSeconds: item.DurationSeconds, Phase: item.Phase, Theme: item.Theme, Tags: item.Tags}
-	for _, progression := range item.Progressions {
-		input.Progressions = append(input.Progressions, activity.ProgressionInput{Title: progression.Title, ContentMarkdown: progression.ContentMarkdown, DurationSeconds: progression.DurationSeconds})
-	}
 	data := formDataFromInput(page, input)
 	data.Heading, data.Action, data.SaveLabel, data.ID = "Edit activity", "/activities/"+item.ID, "Save changes", item.ID
 	data.Revision = strconv.FormatInt(item.Revision, 10)
@@ -885,14 +829,6 @@ func formDataFromActivity(page pageData, item activity.Activity) activityFormDat
 func formDataFromInput(page pageData, input activity.Input) activityFormData {
 	data := activityFormData{pageData: page, Title: input.Title, Summary: input.Summary, ContentMarkdown: input.ContentMarkdown, Phase: input.Phase, Theme: input.Theme, Tags: strings.Join(input.Tags, ", ")}
 	data.DurationHours, data.DurationMinutes, data.DurationRemainderSeconds = durationFormParts(input.DurationSeconds)
-	for _, progression := range input.Progressions {
-		view := progressionFormView{Title: progression.Title, ContentMarkdown: progression.ContentMarkdown}
-		view.DurationHours, view.DurationMinutes, view.DurationRemainderSeconds = durationFormParts(progression.DurationSeconds)
-		data.Progressions = append(data.Progressions, view)
-	}
-	if len(data.Progressions) == 0 {
-		data.Progressions = []progressionFormView{{}}
-	}
 	return data
 }
 

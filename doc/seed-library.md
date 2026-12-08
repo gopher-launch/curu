@@ -7,10 +7,10 @@ CURU-003 adapted the three supplied reference inputs into the committed [`intern
 - Each reference `activity_id` is retained unchanged as `activities.source_identity`. Activity and progression primary keys are deterministic UUIDs derived from their reference IDs and the seed version.
 - The lower recommended duration becomes `activities.duration_seconds` after conversion from the reference nanosecond value to integer seconds. The complete single or ranged recommendation remains visible in the activity's `## Metadata` Markdown.
 - Themes, inferred game phases, and tags remain in the labeled metadata section. Objective, setup, game play, performance factors, and extra sections such as scoring and constraints remain in labeled Markdown sections.
-- Progression order is converted from the reference's one-based sort order to the schema's zero-based `position`. Progression text is retained as Markdown. The references specify no progression duration or title, so those values remain unset and empty.
+- Progression order is converted from the reference's one-based sort order into ordered `## Progression N` sections in the activity's Coaching Markdown. Progression text, titles, and any duration guidance are retained; there is no separate progression persistence model.
 - The target schema has no separate columns for the reference's maximum duration, themes, phases, tags, or labeled coaching fields. Keeping those values in editable Markdown preserves the supplied content without adding schema outside CURU-003 or pretending the inferred classifications are authoritative.
 
-The adapted counts match the 44 activity and 110 progression inputs, so there are no deliberate omissions. Future correction is normal live-library editing after those product routes exist; changing this committed asset never synchronizes over an initialized working library.
+The adapted counts match the 44 activity and 110 progression inputs, so there are no deliberate omissions. `seed.Load` keeps the source progression records for deterministic provenance validation while exposing their merged Markdown as the usable activity content. Changing the committed asset never synchronizes over an initialized working library.
 
 ## Verification
 

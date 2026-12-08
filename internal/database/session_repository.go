@@ -102,7 +102,6 @@ func (r *SessionRepository) Find(ctx context.Context, owner, id string, archived
 	err := r.db.WithContext(ctx).
 		Preload("Blocks", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 		Preload("Blocks.Placements", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
-		Preload("Blocks.Placements.Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 		Where("owner_id = ? AND aggregate_kind = ? AND id = ? AND "+predicate, owner, r.kind, id).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return session.Session{}, session.ErrNotFound
@@ -158,7 +157,6 @@ func (r *SessionRepository) Duplicate(ctx context.Context, owner, sourceID strin
 		err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
 			Preload("Blocks", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 			Preload("Blocks.Placements", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
-			Preload("Blocks.Placements.Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 			Where("owner_id = ? AND aggregate_kind = ? AND id = ? AND "+predicate, owner, r.kind, sourceID).First(&source).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return session.ErrNotFound
@@ -194,17 +192,6 @@ func (r *SessionRepository) Duplicate(ctx context.Context, owner, sourceID strin
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, placementID, blockID, placement.Position, placement.SourceActivityID, placement.SourceActivityRevision, placement.SourceIdentity, placement.Title, placement.Summary, placement.ContentMarkdown, placement.RecommendedDurationSeconds, placement.DurationSeconds, placement.LocalNotes, placement.Phase, placement.Theme, pq.Array(placement.Tags)).Error; err != nil {
 					return fmt.Errorf("insert duplicated activity placement: %w", err)
 				}
-				for _, progression := range placement.Progressions {
-					progressionID, err := newUUID()
-					if err != nil {
-						return err
-					}
-					if err := tx.Exec(`INSERT INTO curu.session_placement_progressions
-						(id, placement_id, position, title, content_markdown, recommended_duration_seconds)
-						VALUES (?, ?, ?, ?, ?, ?)`, progressionID, placementID, progression.Position, progression.Title, progression.ContentMarkdown, progression.RecommendedDurationSeconds).Error; err != nil {
-						return fmt.Errorf("insert duplicated placement progression: %w", err)
-					}
-				}
 			}
 		}
 		return nil
@@ -235,7 +222,6 @@ func (r *SessionRepository) CreateTemplateFromSession(ctx context.Context, owner
 		err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
 			Preload("Blocks", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 			Preload("Blocks.Placements", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
-			Preload("Blocks.Placements.Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 			Where("owner_id = ? AND aggregate_kind = 'session' AND id = ? AND "+predicate, owner, sourceID).First(&source).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return session.ErrNotFound
@@ -271,17 +257,6 @@ func (r *SessionRepository) CreateTemplateFromSession(ctx context.Context, owner
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`, placementID, blockID, placement.Position, placement.SourceActivityID, placement.SourceActivityRevision, placement.SourceIdentity, placement.Title, placement.Summary, placement.ContentMarkdown, placement.RecommendedDurationSeconds, placement.DurationSeconds, placement.Phase, placement.Theme, pq.Array(placement.Tags)).Error; err != nil {
 					return fmt.Errorf("insert template placement: %w", err)
 				}
-				for _, progression := range placement.Progressions {
-					progressionID, err := newUUID()
-					if err != nil {
-						return err
-					}
-					if err := tx.Exec(`INSERT INTO curu.session_placement_progressions
-						(id, placement_id, position, title, content_markdown, recommended_duration_seconds)
-						VALUES (?, ?, ?, ?, ?, ?)`, progressionID, placementID, progression.Position, progression.Title, progression.ContentMarkdown, progression.RecommendedDurationSeconds).Error; err != nil {
-						return fmt.Errorf("insert template progression: %w", err)
-					}
-				}
 			}
 		}
 		return nil
@@ -312,7 +287,6 @@ func (r *SessionRepository) CreateSessionFromTemplate(ctx context.Context, owner
 		err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
 			Preload("Blocks", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 			Preload("Blocks.Placements", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
-			Preload("Blocks.Placements.Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 			Where("owner_id = ? AND aggregate_kind = 'template' AND id = ? AND "+predicate, owner, sourceID).First(&source).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return session.ErrNotFound
@@ -347,17 +321,6 @@ func (r *SessionRepository) CreateSessionFromTemplate(ctx context.Context, owner
 					(id, block_id, position, source_activity_id, source_activity_revision, source_identity, title, summary, content_markdown, recommended_duration_seconds, duration_seconds, local_notes, phase, theme, tags)
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)`, placementID, blockID, placement.Position, placement.SourceActivityID, placement.SourceActivityRevision, placement.SourceIdentity, placement.Title, placement.Summary, placement.ContentMarkdown, placement.RecommendedDurationSeconds, placement.DurationSeconds, placement.Phase, placement.Theme, pq.Array(placement.Tags)).Error; err != nil {
 					return fmt.Errorf("insert session placement from template: %w", err)
-				}
-				for _, progression := range placement.Progressions {
-					progressionID, err := newUUID()
-					if err != nil {
-						return err
-					}
-					if err := tx.Exec(`INSERT INTO curu.session_placement_progressions
-						(id, placement_id, position, title, content_markdown, recommended_duration_seconds)
-						VALUES (?, ?, ?, ?, ?, ?)`, progressionID, placementID, progression.Position, progression.Title, progression.ContentMarkdown, progression.RecommendedDurationSeconds).Error; err != nil {
-						return fmt.Errorf("insert session progression from template: %w", err)
-					}
 				}
 			}
 		}
@@ -661,7 +624,6 @@ func swapOrderedPositions(tx *gorm.DB, table, firstID string, firstPosition int,
 func readSnapshotSource(tx *gorm.DB, owner, activityID string) (activityRow, error) {
 	var source activityRow
 	err := tx.Clauses(clause.Locking{Strength: "SHARE"}).
-		Preload("Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 		Where("id = ? AND owner_id = ? AND archived_at IS NULL", activityID, owner).First(&source).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return activityRow{}, activity.ErrNotFound
@@ -697,21 +659,6 @@ func insertPlacementSnapshot(tx *gorm.DB, owner, sessionID, blockID, activityID 
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, placementID, blockID, position, source.ID, source.Revision, source.SourceIdentity, source.Title, source.Summary, source.ContentMarkdown, source.DurationSeconds, source.Phase, source.Theme, pq.Array(source.Tags)).Error; err != nil {
 		return fmt.Errorf("insert activity placement snapshot: %w", err)
 	}
-	return insertPlacementProgressions(tx, placementID, source.Progressions)
-}
-
-func insertPlacementProgressions(tx *gorm.DB, placementID string, progressions []progressionRow) error {
-	for _, progression := range progressions {
-		id, err := newUUID()
-		if err != nil {
-			return err
-		}
-		if err := tx.Exec(`INSERT INTO curu.session_placement_progressions
-			(id, placement_id, position, title, content_markdown, recommended_duration_seconds)
-			VALUES (?, ?, ?, ?, ?, ?)`, id, placementID, progression.Position, progression.Title, progression.ContentMarkdown, progression.DurationSeconds).Error; err != nil {
-			return fmt.Errorf("insert placement progression snapshot: %w", err)
-		}
-	}
 	return nil
 }
 
@@ -729,10 +676,7 @@ func replacePlacementSnapshot(tx *gorm.DB, owner, sessionID, placementID, activi
 	if result.RowsAffected == 0 {
 		return session.ErrNotFound
 	}
-	if err := tx.Exec("DELETE FROM curu.session_placement_progressions WHERE placement_id = ?", placementID).Error; err != nil {
-		return fmt.Errorf("replace placement progressions: %w", err)
-	}
-	return insertPlacementProgressions(tx, placementID, source.Progressions)
+	return nil
 }
 
 func movePlacement(tx *gorm.DB, sessionID, placementID, targetBlockID string) error {

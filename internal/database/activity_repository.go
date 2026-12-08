@@ -75,13 +75,8 @@ func (r *ActivityRepository) list(ctx context.Context, ownerID string, filter ac
 		query = query.Where(`(
 			activities.title ILIKE ? ESCAPE '\' OR
 			activities.summary ILIKE ? ESCAPE '\' OR
-			activities.content_markdown ILIKE ? ESCAPE '\' OR
-			EXISTS (
-				SELECT 1 FROM curu.activity_progressions AS progressions
-				WHERE progressions.activity_id = activities.id
-				AND (progressions.title ILIKE ? ESCAPE '\' OR progressions.content_markdown ILIKE ? ESCAPE '\')
-			)
-		)`, pattern, pattern, pattern, pattern, pattern)
+			activities.content_markdown ILIKE ? ESCAPE '\'
+		)`, pattern, pattern, pattern)
 	}
 	if filter.Phase != "" {
 		query = query.Where("lower(activities.phase) = lower(?)", filter.Phase)
@@ -130,7 +125,6 @@ func (r *ActivityRepository) find(ctx context.Context, ownerID, id string, archi
 	}
 	var row activityRow
 	err := r.db.WithContext(ctx).
-		Preload("Progressions", func(db *gorm.DB) *gorm.DB { return db.Order("position, id") }).
 		Where("owner_id = ? AND id = ? AND "+archivePredicate, ownerID, id).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -143,13 +137,6 @@ func (r *ActivityRepository) find(ctx context.Context, ownerID, id string, archi
 		ID: row.ID, OwnerID: row.OwnerID, Title: row.Title, Summary: row.Summary,
 		ContentMarkdown: row.ContentMarkdown, DurationSeconds: row.DurationSeconds,
 		Phase: row.Phase, Theme: row.Theme, Tags: []string(row.Tags), Revision: row.Revision, Archived: archived,
-		Progressions: make([]activity.Progression, len(row.Progressions)),
-	}
-	for index, progression := range row.Progressions {
-		item.Progressions[index] = activity.Progression{
-			ID: progression.ID, Position: progression.Position, Title: progression.Title,
-			ContentMarkdown: progression.ContentMarkdown, DurationSeconds: progression.DurationSeconds,
-		}
 	}
 	return item, nil
 }
@@ -166,7 +153,7 @@ func (r *ActivityRepository) Create(ctx context.Context, ownerID string, input a
 			input.ContentMarkdown, input.DurationSeconds, input.Phase, input.Theme, pq.Array(input.Tags)).Error; err != nil {
 			return fmt.Errorf("insert activity: %w", err)
 		}
-		return replaceProgressions(tx, id, input.Progressions)
+		return nil
 	})
 	if err != nil {
 		return activity.Activity{}, err
@@ -193,10 +180,7 @@ func (r *ActivityRepository) Update(ctx context.Context, ownerID, id string, exp
 			}
 			return activity.ErrConflict
 		}
-		if err := tx.Exec("DELETE FROM curu.activity_progressions WHERE activity_id = ?", id).Error; err != nil {
-			return fmt.Errorf("replace activity progressions: %w", err)
-		}
-		return replaceProgressions(tx, id, input.Progressions)
+		return nil
 	})
 	if err != nil {
 		return activity.Activity{}, err
@@ -245,22 +229,6 @@ func (r *ActivityRepository) changeArchiveState(ctx context.Context, ownerID, id
 		return activity.ErrNotFound
 	}
 	return activity.ErrConflict
-}
-
-func replaceProgressions(tx *gorm.DB, activityID string, inputs []activity.ProgressionInput) error {
-	for position, input := range inputs {
-		id, err := newUUID()
-		if err != nil {
-			return fmt.Errorf("create progression identity: %w", err)
-		}
-		if err := tx.Exec(`INSERT INTO curu.activity_progressions
-			(id, activity_id, position, title, content_markdown, duration_seconds)
-			VALUES (?, ?, ?, ?, ?, ?)`, id, activityID, position, input.Title,
-			input.ContentMarkdown, input.DurationSeconds).Error; err != nil {
-			return fmt.Errorf("insert progression %d: %w", position, err)
-		}
-	}
-	return nil
 }
 
 func newUUID() (string, error) {

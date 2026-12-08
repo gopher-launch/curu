@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-const LatestSchemaVersion = 10
+const LatestSchemaVersion = 11
 
 const migrationLockID int64 = 4392508880345810201
 
@@ -147,8 +147,8 @@ func grantRuntimeAccess(tx *gorm.DB, role string) error {
 		"GRANT SELECT, INSERT, UPDATE ON curu.activities TO " + quoted,
 		"GRANT SELECT ON curu.dataset_initializations TO " + quoted,
 	}
-	// Progressions exist only after migration 2, including during the focused
-	// forward-migration fixture which intentionally stops at migration 1.
+	// The progression tables were removed by CURU-036. Keep this conditional
+	// shape for forward-migration fixtures that may stop before the drop.
 	var exists bool
 	if err := tx.Raw("SELECT to_regclass('curu.activity_progressions') IS NOT NULL").Scan(&exists).Error; err != nil {
 		return fmt.Errorf("inspect progression table: %w", err)
@@ -180,9 +180,13 @@ func grantRuntimeAccess(tx *gorm.DB, role string) error {
 		return fmt.Errorf("inspect session placement table: %w", err)
 	}
 	if exists {
-		statements = append(statements,
-			"GRANT SELECT, INSERT, UPDATE, DELETE ON curu.session_activity_placements TO "+quoted,
-			"GRANT SELECT, INSERT, UPDATE, DELETE ON curu.session_placement_progressions TO "+quoted)
+		statements = append(statements, "GRANT SELECT, INSERT, UPDATE, DELETE ON curu.session_activity_placements TO "+quoted)
+		if err := tx.Raw("SELECT to_regclass('curu.session_placement_progressions') IS NOT NULL").Scan(&exists).Error; err != nil {
+			return fmt.Errorf("inspect legacy placement progression table: %w", err)
+		}
+		if exists {
+			statements = append(statements, "GRANT SELECT, INSERT, UPDATE, DELETE ON curu.session_placement_progressions TO "+quoted)
+		}
 	}
 	for _, statement := range statements {
 		if err := tx.Exec(statement).Error; err != nil {

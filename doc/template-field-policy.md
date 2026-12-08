@@ -1,12 +1,12 @@
 # Session template field policy
 
-This document records the delivered CURU-026 reusable versus occurrence-specific boundary. CURU-010 implements its session-to-template direction and template authoring behavior; CURU-027 implements template-to-session instantiation. Chris has since decided that active-MVP activity progressions belong in coaching Markdown rather than separate fields. The progression rows below describe the current implementation, not the revised target; CURU-036 in the application roadmap owns their reconciliation. The other reusable/occurrence boundaries remain accepted.
+This document records the delivered CURU-026 reusable versus occurrence-specific boundary. CURU-010 implements its session-to-template direction and template authoring behavior; CURU-027 implements template-to-session instantiation. CURU-036 makes activity Coaching Markdown the sole source for progression guidance. The other reusable/occurrence boundaries remain accepted.
 
 ## Rule
 
 A template keeps the coaching definition that should be useful on another day: structure, intent, observation focus, timing defaults, and the plan-owned activity snapshots. It does not keep facts or freeform notes about the particular group or delivery from which it was created.
 
-Conversion is a deep copy, never a shared reference. Session, template, block, placement, and progression identities are newly generated at each ownership boundary. Owner scope is retained by the authorized use case, while revision, archive state, and recovery metadata start as new aggregate state rather than copied content.
+Conversion is a deep copy, never a shared reference. Session, template, block, and placement identities are newly generated at each ownership boundary. Owner scope is retained by the authorized use case, while revision, archive state, and recovery metadata start as new aggregate state rather than copied content.
 
 The policy has three operations:
 
@@ -43,18 +43,18 @@ Copied values are editable defaults. They are ordinary template or session field
 | position | Copy | Copy | Ordering is reusable structure. |
 | block ID | New | New | Blocks are independently owned by their destination aggregate. |
 
-### Activity placement and copied progression
+### Activity placement and coaching content
 
 | Current placement field | Session to template | Template to session | Reason |
 | --- | --- | --- | --- |
 | position | Copy | Copy | Activity order is reusable structure. |
 | `Title`, `Summary`, `ContentMarkdown` | Deep-copy | Deep-copy | These are plan-owned usable activity content; conversion never refreshes them from the library. |
 | `RecommendedDurationSeconds`, `Phase`, `Theme`, `Tags` | Deep-copy | Deep-copy | These fields belong to the owned snapshot and remain informational defaults. |
-| copied progressions: `Title`, `ContentMarkdown`, `RecommendedDurationSeconds`, position | Deep-copy in order | Deep-copy in order | Progressions remain usable without a library lookup. |
+| `ContentMarkdown` including ordered progression guidance | Deep-copy | Deep-copy | Coaching and progression instructions remain usable without a library lookup. |
 | `SourceActivityID`, `SourceActivityRevision`, `SourceIdentity` | Copy as provenance | Copy as provenance | Provenance remains informational and is not a foreign-key dependency or refresh instruction. |
 | `DurationSeconds` | Copy | Copy | The plan duration is a reusable, editable timing default. `nil` remains `nil`. |
 | `LocalNotes` | Clear | Clear | Plan-local freeform notes are occurrence notes and must not silently describe a previous group or delivery. |
-| placement and progression IDs | New | New | The destination owns independent snapshots and progression records. |
+| placement ID | New | New | The destination owns an independent snapshot. |
 
 Template lifecycle fields introduced by CURU-010 follow the same rule: a newly created template is current at revision 1, and a newly instantiated session is current at revision 1. Archive state and recovery copies never cross conversion boundaries.
 

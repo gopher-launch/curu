@@ -251,34 +251,26 @@ func TestBrowserActivityButtonsSubmitDeclaredActionsAndPersistFreshReads(t *test
 		chromedp.SetValue(`#duration-hours`, "1", chromedp.ByQuery),
 		chromedp.SetValue(`#duration-minutes`, "02", chromedp.ByQuery),
 		chromedp.SetValue(`#duration-seconds-remainder`, "05", chromedp.ByQuery),
-		chromedp.SetValue(`input[name="progression_title"]`, "Harder", chromedp.ByQuery),
-		chromedp.SetValue(`textarea[name="progression_content_markdown"]`, "Add pressure", chromedp.ByQuery),
-		chromedp.SetValue(`input[name="progression_duration_hours"]`, "0", chromedp.ByQuery),
-		chromedp.SetValue(`input[name="progression_duration_minutes"]`, "15", chromedp.ByQuery),
-		chromedp.SetValue(`input[name="progression_duration_seconds_remainder"]`, "05", chromedp.ByQuery),
 		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
 		chromedp.WaitReady(`input[name="revision"][value="1"]`, chromedp.ByQuery),
 	); err != nil {
 		t.Fatalf("create activity through rendered form: %v", err)
 	}
 	assertBrowserRequest(t, posted, "/activities", http.StatusSeeOther)
-	if library.input.DurationSeconds == nil || *library.input.DurationSeconds != 3725 || len(library.input.Progressions) != 1 || library.input.Progressions[0].DurationSeconds == nil || *library.input.Progressions[0].DurationSeconds != 905 {
+	if library.input.DurationSeconds == nil || *library.input.DurationSeconds != 3725 {
 		t.Fatalf("submitted durations = %+v", library.input)
 	}
 
-	var activityHours, activityMinutes, activityRemainder, progressionHours, progressionMinutes, progressionRemainder string
+	var activityHours, activityMinutes, activityRemainder string
 	if err := chromedp.Run(ctx,
 		chromedp.Value(`#duration-hours`, &activityHours, chromedp.ByQuery),
 		chromedp.Value(`#duration-minutes`, &activityMinutes, chromedp.ByQuery),
 		chromedp.Value(`#duration-seconds-remainder`, &activityRemainder, chromedp.ByQuery),
-		chromedp.Value(`input[name="progression_duration_hours"]`, &progressionHours, chromedp.ByQuery),
-		chromedp.Value(`input[name="progression_duration_minutes"]`, &progressionMinutes, chromedp.ByQuery),
-		chromedp.Value(`input[name="progression_duration_seconds_remainder"]`, &progressionRemainder, chromedp.ByQuery),
 	); err != nil {
 		t.Fatalf("read persisted duration controls: %v", err)
 	}
-	if activityHours != "01" || activityMinutes != "02" || activityRemainder != "05" || progressionHours != "00" || progressionMinutes != "15" || progressionRemainder != "05" {
-		t.Fatalf("rendered duration controls = %q:%q:%q and %q:%q:%q", activityHours, activityMinutes, activityRemainder, progressionHours, progressionMinutes, progressionRemainder)
+	if activityHours != "01" || activityMinutes != "02" || activityRemainder != "05" {
+		t.Fatalf("rendered duration controls = %q:%q:%q", activityHours, activityMinutes, activityRemainder)
 	}
 
 	if err := chromedp.Run(ctx,

@@ -1,5 +1,12 @@
 # Delivered capabilities
 
+## Single-source coaching content
+
+- Delivery: CURU-036
+- Activity authoring and reading now expose one Coaching content (Markdown) document; separate progression controls and activity/session progression presentation were removed. Seed loading appends every ordered progression title, duration guidance, and instruction to that Markdown, preserving all 110 supplied inputs for ordinary activity and copied-plan reading.
+- The forward schema reaches version 11 and removes the obsolete normalized progression tables. Activity and placement snapshots continue to copy usable Markdown and provenance independently; recovery manifests no longer depend on progression tables. No retained-user-data migration outcome is claimed.
+- Verification: focused seed checks, mandatory Go tests/build, and migration/grant/recovery checks are required; disposable PostgreSQL and browser evidence remains environment-dependent and is not claimed unless run.
+
 ## Reproducible local kind and trust inputs
 
 - Delivery: CDP-002
@@ -82,7 +89,7 @@
 ## PostgreSQL migration and compatibility boundary
 
 - Delivery: CURU-019
-- Explicit schema: embedded, checksummed forward migrations began with the CURU-019 activity foundation. Subsequent migrations now produce schema version 10, adding activity classification and recovery drafts, owner-scoped session/template aggregates and ordered freeform blocks, owned placement/progression snapshots, occurrence-local placement notes/duration, nullable allocations, and kind-scoped recovery copies. Migration introduces no template or seed content.
+- Explicit schema: embedded, checksummed forward migrations began with the CURU-019 activity foundation. Subsequent migrations now produce schema version 11, adding activity classification and recovery drafts, owner-scoped session/template aggregates and ordered freeform blocks, owned placement snapshots, occurrence-local placement notes/duration, nullable allocations, kind-scoped recovery copies, and removal of obsolete normalized progression tables. Migration introduces no template or seed content.
 - Separate authority: `cmd/curu-migrate` accepts only the migration-owner connection and an existing runtime role name. It grants that role non-destructive activity/progression access and read-only migration/initialization metadata. Migration fails closed if the role has any PostgreSQL role membership, elevated attributes, or effective temporary, database-creation, or schema-creation privileges, including privileges inherited through `PUBLIC`; database-wide revocation remains an explicit platform prerequisite.
 - Safe startup: the server uses only `CURU_DATABASE_URL` and performs a read-only exact-version/history checksum compatibility check. Startup never calls `AutoMigrate`, applies migrations, initializes content, or resets data.
 - Operator interface: [`doc/database-operations.md`](doc/database-operations.md) documents provider-independent connections, roles, migration/start commands, supported schema version, and the destructive scope of the opt-in disposable PostgreSQL verification.
@@ -195,7 +202,7 @@
 - Independent placements: each stable session block owns zero or more ordered placement rows and copied progression rows. The owner-authorized `AddPlacement` use case checks the session aggregate revision and atomically copies the current owner-scoped activity title, summary, Markdown, classification, tags, recommended duration, ordered progressions, source UUID, source revision, and optional seed source identity. The source UUID is provenance rather than a foreign key.
 - Library-independent plans: session loading and detail rendering use only placement snapshot records. Later library edits, archive, or source removal cannot change or break saved plan content; multiple occurrences are independent, and the snapshot storage boundary keeps plan-local properties separate from library content. CURU-023 subsequently delivered selection, replacement, move, removal and notes editing.
 - Stable aggregate storage: ordinary session saves now reconcile stable block identities transactionally instead of deleting every block, preserving owned placements for retained blocks while an explicitly removed block cascades its snapshots. Adding a placement advances the session revision atomically; a stale session, missing block, missing/current-owner source mismatch, or insert failure rolls the complete operation back.
-- Data and recovery: migration 6 adds `session_activity_placements` and `session_placement_progressions` with bounded copied fields and restricted runtime DML. The recovery manifest counts and hashes every snapshot/progression field, and the isolated restore fixture includes a placement with copied progressions.
+- Data and recovery: migration 6 adds bounded session activity snapshots with restricted runtime DML. The recovery manifest counts and hashes every current snapshot field; coaching and progression guidance is carried in copied Markdown.
 - Verification: focused domain/handler tests retain the CURU-006 contracts and cover stable block form identities plus safe snapshot Markdown rendering. The disposable PostgreSQL test covers coherent source copies, multiple occurrences, independent adaptation, retained placements across block edits, source removal, failed-operation rollback, owner/runtime restrictions, and isolated backup/restore.
 
 ## Multi-activity session editing

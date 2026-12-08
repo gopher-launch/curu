@@ -175,14 +175,7 @@ func (h *handler) sessionDetailDataFromItem(r *http.Request, item session.Sessio
 			if renderErr != nil {
 				return sessionDetailData{}, renderErr
 			}
-			placementView := sessionPlacementView{ID: placement.ID, Position: j + 1, Title: placement.Title, Summary: placement.Summary, Content: content, RecommendedDuration: formatDuration(placement.RecommendedDurationSeconds), Duration: formatDuration(placement.DurationSeconds), LocalNotes: placement.LocalNotes, Phase: placement.Phase, Theme: placement.Theme, Tags: placement.Tags, Progressions: make([]progressionView, len(placement.Progressions))}
-			for k, progression := range placement.Progressions {
-				rendered, renderErr := RenderMarkdown(progression.ContentMarkdown)
-				if renderErr != nil {
-					return sessionDetailData{}, renderErr
-				}
-				placementView.Progressions[k] = progressionView{Position: k + 1, Title: progression.Title, Content: rendered, Duration: formatDuration(progression.RecommendedDurationSeconds)}
-			}
+			placementView := sessionPlacementView{ID: placement.ID, Position: j + 1, Title: placement.Title, Summary: placement.Summary, Content: content, RecommendedDuration: formatDuration(placement.RecommendedDurationSeconds), Duration: formatDuration(placement.DurationSeconds), LocalNotes: placement.LocalNotes, Phase: placement.Phase, Theme: placement.Theme, Tags: placement.Tags}
 			view.Placements[j] = placementView
 		}
 		data.Blocks[i] = view

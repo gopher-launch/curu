@@ -10,7 +10,7 @@ updated: 2026-12-08
 
 This is the active MVP application backlog. The original roadmap was prepared from `curu-product-roadmap-draft.md` (SHA-256 `e8d6131c6917840ae93e54c303057ce99bd9884b54ff2e8dda9a0ff31e2dc901`). Delivered application scope and task provenance live in `capabilities.md` and repository history. Delivered CURU-001 through CURU-032, CURU-E001 through CURU-E003, and CURU-F001 through CURU-F008 are removed as backlog entries; their IDs remain reserved and must not be reused. Deployment work remains in `deploy/roadmap.md`.
 
-Chris has decided during active MVP development that separate progression fields/rows are not the correct activity model. Progression guidance belongs in Coaching content (Markdown). CURU-036 implements this deviation from the delivered model. The operator reports no remaining deployment or persistent user data beyond seeding; source and disposable fixtures still need honest migration, seed, snapshot, and recovery verification. The implementation design, template field map, and capabilities record describe the current separate-progression behavior until CURU-036 reconciles them.
+Chris has decided during active MVP development that separate progression fields/rows are not the correct activity model. Progression guidance belongs in Coaching content (Markdown). CURU-036 delivered this correction. The operator reports no remaining deployment or persistent user data beyond seeding; source and disposable fixtures still need honest migration, seed, snapshot, and recovery verification.
 
 Actual coaching acceptance remains Chris's observed decision. Delivery of the earlier CURU-012 evidence package did not accept the MVP. The November 23 operator findings are retained verbatim below as historical observations from the stated revision, not as claims about the current source.
 
@@ -27,12 +27,12 @@ Curu helps a coach or individual maintain reusable activities, assemble/adapt a 
 - Replacing an activity retains placement duration and local notes. Make source-content replacement explicit and flag that old notes may need review.
 - Placements move between blocks with their own properties retained; block-specific properties remain on the block.
 - Cloning a session copies independent content and clears its date. Date remains optional; a date prompt is not required.
-- Live activity creation/editing is primary. Use metadata plus labeled Markdown coaching content. The current separate progression fields are an implementation to replace under CURU-036, not the accepted MVP authoring model. Archive/restore activities, sessions and templates; permanent deletion is deferred.
+- Live activity creation/editing is primary. Use metadata plus one labeled Markdown coaching document for all coaching and progression guidance. Archive/restore activities, sessions and templates; permanent deletion is deferred.
 - Use explicit saves with visible saved/unsaved/error feedback. Structural actions must not silently discard unsaved inputs.
 - Detect stale edits atomically. Preserve submitted work, offer a separate recoverable copy, then reload current truth deliberately. No automatic merge, silent overwrite or full edit-history requirement.
 - Store durations in integer seconds. Missing or inconsistent planning allocations warn without blocking valid saves or demanding repeated confirmation. A coach may plan without timeboxes.
 - Dedicated phone reading is the target. Expand instructions within a compact outline and preserve context/place. Keep the growing plan visible during editing; direct editing is available anywhere. The supplied mockup is a reference, not a mandatory theme/stage wizard.
-- Template conversion deep-copies reusable structure, intent, observation focus, timing defaults, owned activity snapshots and provenance. Date, group/context, block notes and placement-local notes are occurrence-specific and clear. `doc/template-field-policy.md` records the delivered field map; CURU-036 will reconcile its progression entries with the revised MVP model.
+- Template conversion deep-copies reusable structure, intent, observation focus, timing defaults, owned activity snapshots and provenance. Date, group/context, block notes and placement-local notes are occurrence-specific and clear. `doc/template-field-policy.md` records the delivered field map.
 
 Reference session: arrival runway with two or three activities; dynamic warmup with roughly ten short activities; three to five main activity blocks; a game/constraint game; reflection and cheer; cooldown/stretch. Not every arrival activity must run sequentially.
 
@@ -78,7 +78,7 @@ Recovery drafts preserve attempted user content separately from authoritative re
 ## CURU-033 — Make edit and library navigation explicit
 
 - Kind: task
-- Status: planned
+- Status: ready
 - Priority: medium
 - Parent: none
 - Depends on: none
@@ -116,39 +116,19 @@ Recovery drafts preserve attempted user content separately from authoritative re
 - Status: planned
 - Priority: medium
 - Parent: none
-- Depends on: CURU-036
 
 **Objective:** Respond to operator finding #19 that the empty coaching Markdown field provides too little guidance for a new activity.
 
 **Acceptance criteria:**
 
 - Agree a small set of suggested headings and instructions with the product owner within this Task, then show them as editable guidance or a deliberate insert action. Do not silently persist example text as authored content.
-- Keep the existing metadata, optional classification, and Markdown safety boundary intact. Coordinate the starter guidance with CURU-036's settled progression model; existing activities and drafts must not be rewritten by this Task.
+- Keep the existing metadata, optional classification, and Markdown safety boundary intact. Starter guidance is for the single Coaching Markdown field; existing activities and drafts must not be rewritten by this Task.
 
 **Verification:** Focused new/edit/recovery form checks plus a human review of the proposed starter wording; mandatory Go suite and build if code changes.
 
-## CURU-036 — Fold activity progressions into coaching Markdown
-
-- Kind: task
-- Status: ready
-- Priority: high
-- Parent: none
-- Depends on: none
-
-**Decision and objective:** Chris has decided that separate activity progression fields and rows are the wrong model for the active MVP. Progressions belong in the activity's Coaching content (Markdown). This supersedes the earlier accepted structured-progression design; this Task implements the correction rather than seeking another product decision. No deployment or persistent user data remains beyond the seeded library, so compatibility with hypothetical retained user records is not an acceptance gate. Preserve the useful seed content and the repository's explicit data lifecycle.
-
-**Acceptance criteria:**
-
-- Make Coaching content the single editable source for progression instructions in an activity. Remove separate progression authoring and presentation controls, and represent progression order, titles, and any useful duration guidance in readable Markdown without silently dropping information from the 110 seeded progression inputs.
-- Reconcile activity, plan-owned placement, template, recovery-draft, seed, migration, repository, and recovery-manifest behavior with that model. Saved plans and templates remain independent snapshots of usable activity content; library edits must not rewrite them. Do not introduce a hidden library lookup or a provider dependency.
-- Use explicit forward schema and seed changes with appropriate version/grant/restore checks. Do not rewrite applied migration history, reset an operator dataset, or retain obsolete progression tables/API fields merely for a deployed-data compatibility scenario that does not exist. Handle any disposable fixtures and seeded installations deliberately.
-- Reconcile `doc/product-baseline.md`, `doc/implementation-design.md`, `doc/template-field-policy.md`, `doc/seed-library.md`, `capabilities.md`, README/operator commands if affected, and this roadmap. Distinguish the previously implemented model from the new MVP contract until this Task is delivered.
-
-**Verification:** Mandatory `go test ./...` and `go build ./cmd/curu`; focused browser, seed-content, snapshot/template isolation, migration/grant, recovery-draft, and disposable PostgreSQL restore checks. Demonstrate that all seeded progression instructions remain usable in activity details and copied plans. No live deployment or persistent user-data migration outcome is claimed.
-
 ## Next task boundary
 
-CURU-036 is ready as the first application task to select because Chris has settled the progression-model decision during active MVP development. CURU-033 through CURU-035 remain planned follow-ups for navigation, scalable session activity discovery, and new-activity guidance. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
+CURU-033 through CURU-035 remain planned follow-ups for navigation, scalable session activity discovery, and new-activity guidance. Do not mark MVP coaching acceptance from delivery of any one Task; preserve the operator findings below as historical input.
 
 ## 2026-11-23 Operator Findings
 

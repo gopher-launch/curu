@@ -176,14 +176,6 @@ func insertLibrary(tx *gorm.DB, desired request) error {
 			activity.Title, activity.Summary, activity.ContentMarkdown, activity.DurationSeconds).Error; err != nil {
 			return fmt.Errorf("insert seed activity %q: %w", activity.SourceIdentity, err)
 		}
-		for _, progression := range activity.Progressions {
-			if err := tx.Exec(`INSERT INTO curu.activity_progressions
-				(id, activity_id, position, title, content_markdown, duration_seconds)
-				VALUES (?, ?, ?, ?, ?, ?)`, progression.ID, activity.ID, progression.Position,
-				progression.Title, progression.ContentMarkdown, progression.DurationSeconds).Error; err != nil {
-				return fmt.Errorf("insert progression %q position %d: %w", activity.SourceIdentity, progression.Position, err)
-			}
-		}
 	}
 	return nil
 }

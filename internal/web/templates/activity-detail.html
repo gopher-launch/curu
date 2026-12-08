@@ -23,19 +23,5 @@
     {{if .Theme}}<p><strong>Theme:</strong> {{.Theme}}</p>{{end}}
     {{if .Tags}}<p><strong>Tags:</strong> {{range $index, $tag := .Tags}}{{if $index}}, {{end}}{{$tag}}{{end}}</p>{{end}}
     <div class="markdown">{{.Content}}</div>
-    {{if .Progressions}}
-      <section aria-labelledby="progressions-heading">
-        <h2 id="progressions-heading">Progressions</h2>
-        <ol>
-          {{range .Progressions}}
-            <li>
-              {{if .Title}}<h3>{{.Title}}</h3>{{end}}
-              {{if .Duration}}<p class="muted">Recommended duration: {{.Duration}}</p>{{end}}
-              <div class="markdown">{{.Content}}</div>
-            </li>
-          {{end}}
-        </ol>
-      </section>
-    {{end}}
   </article>
 {{template "layout-end" .}}{{end}}
