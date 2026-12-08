@@ -176,7 +176,7 @@
 - Saved destinations: current activity and session editors expose direct links to their persisted detail pages. New editors omit those links until an identity exists; recovery and archived views retain their deliberate current-truth or archived destinations.
 - Navigation safety: activity and session editors mark changes as unsaved and use the browser's before-unload confirmation when leaving dirty work. Submitting a save clears that guard so successful navigation is not treated as an accidental discard; failed saves restore the guard while retaining the entered form and feedback. Archived session conflicts link to archived saved truth, while recovery views keep their deliberate current-truth destinations. This does not create a preview or persist an unsaved draft.
 - Primary navigation: the `/activities` destination is labeled `Activities` rather than `Curu`.
-- Verification: focused rendered-page tests cover current/new/session contexts, direct saved-detail destinations including archived session conflicts, primary-navigation labeling, and the unsaved-navigation guard after failed saves. The mandatory Go suite and server build remain required; no separate browser/device acceptance is claimed here.
+- Verification: focused rendered-page tests cover current/new/session contexts, direct saved-detail destinations including archived session conflicts, primary-navigation labeling, and the unsaved-navigation guard after failed saves. Chrome regressions explicitly acknowledge deliberate dirty-editor navigations and verify the failed activity-save and oversized session-recovery guards. The mandatory Go suite and server build remain required; no real-device or field acceptance is claimed here.
 
 ## Activity archive and restoration
 

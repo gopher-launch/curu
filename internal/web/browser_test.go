@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/gopher-launch/curu/internal/activity"
 	"github.com/gopher-launch/curu/internal/session"
@@ -24,6 +25,14 @@ type browserRequestResult struct {
 type browserStatusWriter struct {
 	http.ResponseWriter
 	status int
+}
+
+func acceptDeliberateBrowserNavigations(ctx context.Context) {
+	chromedp.ListenTarget(ctx, func(event interface{}) {
+		if _, ok := event.(*page.EventJavascriptDialogOpening); ok {
+			go func() { _ = chromedp.Run(ctx, page.HandleJavaScriptDialog(true)) }()
+		}
+	})
 }
 
 func TestBrowserCreatesBlockWithInitialActivity(t *testing.T) {
@@ -57,6 +66,7 @@ func TestBrowserCreatesBlockWithInitialActivity(t *testing.T) {
 	defer cancelBrowser()
 	ctx, cancel := context.WithTimeout(browser, 30*time.Second)
 	defer cancel()
+	acceptDeliberateBrowserNavigations(ctx)
 
 	if err := chromedp.Run(ctx,
 		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
@@ -121,6 +131,7 @@ func TestBrowserRetainsUnavailableInitialActivityForRecovery(t *testing.T) {
 	defer cancelBrowser()
 	ctx, cancel := context.WithTimeout(browser, 30*time.Second)
 	defer cancel()
+	acceptDeliberateBrowserNavigations(ctx)
 
 	if err := chromedp.Run(ctx,
 		chromedp.Navigate(server.URL+"/sessions/"+sessionID+"/edit"),
@@ -260,6 +271,7 @@ func TestBrowserActivityButtonsSubmitDeclaredActionsAndPersistFreshReads(t *test
 	if library.input.DurationSeconds == nil || *library.input.DurationSeconds != 3725 {
 		t.Fatalf("submitted durations = %+v", library.input)
 	}
+	acceptDeliberateBrowserNavigations(ctx)
 
 	var activityHours, activityMinutes, activityRemainder string
 	if err := chromedp.Run(ctx,
@@ -458,6 +470,7 @@ func TestBrowserRejectedPlacementActionRetainsBothPlacedTitles(t *testing.T) {
 	defer cancelBrowser()
 	ctx, cancel := context.WithTimeout(browser, 20*time.Second)
 	defer cancel()
+	acceptDeliberateBrowserNavigations(ctx)
 
 	var errorText, enteredTitle string
 	var placedTitles, fallbackTitles int
@@ -477,6 +490,22 @@ func TestBrowserRejectedPlacementActionRetainsBothPlacedTitles(t *testing.T) {
 	assertBrowserRequest(t, posted, "/sessions/"+sessionID+"/placements", http.StatusConflict)
 	if errorText != "A newer revision exists. Your entered session, blocks, and activity notes remain below; no structural action was applied." || enteredTitle != "Entered title" || placedTitles != 2 || fallbackTitles != 0 || planner.action.Kind != session.RemovePlacementAction || planner.action.PlacementID != placeOne {
 		t.Fatalf("rejected browser state error=%q title=%q placed=%d fallback=%d", errorText, enteredTitle, placedTitles, fallbackTitles)
+	}
+	var recoverySaveState string
+	var oversizedRecoveryGuarded bool
+	var oversizedRecoveryDirty string
+	if err := chromedp.Run(ctx,
+		chromedp.Evaluate(`document.getElementById("recovery-snapshot").value="x".repeat(1500000)`, nil),
+		chromedp.Click(`button[formaction="/sessions/`+sessionID+`/recovery-draft"]`, chromedp.ByQuery),
+		chromedp.Sleep(200*time.Millisecond),
+		chromedp.Text(`#save-state`, &recoverySaveState, chromedp.ByQuery),
+		chromedp.Evaluate(`document.getElementById("session-form").dataset.dirty`, &oversizedRecoveryDirty),
+		chromedp.Evaluate(`(function(){var event=new Event("beforeunload",{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented})()`, &oversizedRecoveryGuarded),
+	); err != nil {
+		t.Fatalf("exercise oversized recovery navigation guard: %v", err)
+	}
+	if recoverySaveState != "Recovery copy is too large to save. Your entered work remains available below." || oversizedRecoveryDirty != "true" || !oversizedRecoveryGuarded {
+		t.Fatalf("oversized recovery state=%q dirty=%q guarded=%v", recoverySaveState, oversizedRecoveryDirty, oversizedRecoveryGuarded)
 	}
 
 	var revision string
