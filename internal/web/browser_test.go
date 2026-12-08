@@ -263,7 +263,7 @@ func TestBrowserActivityButtonsSubmitDeclaredActionsAndPersistFreshReads(t *test
 		chromedp.SetValue(`#duration-minutes`, "02", chromedp.ByQuery),
 		chromedp.SetValue(`#duration-seconds-remainder`, "05", chromedp.ByQuery),
 		chromedp.Click(`button[type="submit"]:not([formaction])`, chromedp.ByQuery),
-		chromedp.WaitReady(`input[name="revision"][value="1"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`article[data-activity-id="`+activityID+`"]`, chromedp.ByQuery),
 	); err != nil {
 		t.Fatalf("create activity through rendered form: %v", err)
 	}
@@ -272,6 +272,19 @@ func TestBrowserActivityButtonsSubmitDeclaredActionsAndPersistFreshReads(t *test
 		t.Fatalf("submitted durations = %+v", library.input)
 	}
 	acceptDeliberateBrowserNavigations(ctx)
+	var savedDetailText string
+	if err := chromedp.Run(ctx, chromedp.Text(`article[data-activity-id="`+activityID+`"]`, &savedDetailText, chromedp.ByQuery)); err != nil {
+		t.Fatalf("read saved activity detail: %v", err)
+	}
+	if !strings.Contains(savedDetailText, "Browser route regression") || !strings.Contains(savedDetailText, "Original coaching") {
+		t.Fatalf("saved activity detail = %q", savedDetailText)
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(server.URL+"/activities/"+activityID+"/edit"),
+		chromedp.WaitReady(`input[name="revision"][value="1"]`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("open saved activity editor deliberately: %v", err)
+	}
 
 	var activityHours, activityMinutes, activityRemainder string
 	if err := chromedp.Run(ctx,

@@ -1063,7 +1063,7 @@ func TestProductLikeMethodsAreUnavailable(t *testing.T) {
 
 func TestActivityCreateExplicitSaveAndEditReopen(t *testing.T) {
 	t.Parallel()
-	library := &fakeActivityLibrary{item: activity.Activity{ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Renamed", Revision: 1}}
+	library := &fakeActivityLibrary{persist: true, item: activity.Activity{ID: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", OwnerID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Title: "Renamed", Revision: 1}}
 	handler := newTestHandlerWithLibrary(t, library)
 	cookie := csrfCookie(t, handler)
 	form := "csrf_token=" + cookie.Value + "&title=Renamed&summary=Useful&duration_seconds=95&phase=Warmup&theme=Passing&tags=ball%2C+handling&content_markdown=%23%23+Setup%0A%0A%23%23+Progression+1%0A%0AAdd+pressure"
@@ -1927,6 +1927,8 @@ func (p *fakeSessionPlanner) Detail(_ context.Context, principal authorization.P
 }
 func (p *fakeSessionPlanner) Create(_ context.Context, principal authorization.Principal, input session.Input) (session.Session, error) {
 	p.operation, p.principal, p.input = "create", principal, input
+	p.item.Title, p.item.GroupContext, p.item.Intent = input.Title, input.GroupContext, input.Intent
+	p.item.Date, p.item.AllocationSeconds = input.Date, input.AllocationSeconds
 	return p.item, p.err
 }
 func (p *fakeSessionPlanner) Duplicate(_ context.Context, principal authorization.Principal, id string, revision int64, archived bool) (session.Session, error) {
