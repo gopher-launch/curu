@@ -100,6 +100,16 @@ runtime-url
 {{- printf "%s:%s@%s" .Values.browserAuth.image.repository .Values.browserAuth.image.tag .Values.browserAuth.image.digest -}}
 {{- end -}}
 
+{{- define "curu.providerLogoutURL" -}}
+{{- if ne .Values.browserAuth.providerLogoutURL "" -}}
+{{- .Values.browserAuth.providerLogoutURL -}}
+{{- else if .Values.identity.bundled.enabled -}}
+{{- printf "http://%s:8080/realms/%s/protocol/openid-connect/logout?id_token_hint={id_token}&client_id=%s" (include "curu.keycloakName" .) .Values.identity.bundled.realm .Values.identity.bundled.client.id -}}
+{{- else -}}
+{{- fail "browserAuth.providerLogoutURL is required when identity.bundled.enabled is false" -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "curu.browserAuthSecretName" -}}
 {{- default (printf "%s-session" (include "curu.oauth2ProxyName" .)) .Values.browserAuth.sessionSecret.existingName -}}
 {{- end -}}
@@ -160,6 +170,9 @@ runtime-url
 {{- end -}}
 {{- if and .Values.edge.enabled (or .Values.dataLifecycle.migrate (ne .Values.dataLifecycle.initialize "none")) -}}
 {{- fail "edge.enabled must be false while a data lifecycle operation is selected" -}}
+{{- end -}}
+{{- if and .Values.edge.enabled (not (contains "{id_token}" (include "curu.providerLogoutURL" .))) -}}
+{{- fail "browserAuth.providerLogoutURL must contain the {id_token} placeholder" -}}
 {{- end -}}
 {{- if ne .Values.owner.issuer .Values.trust.issuer -}}
 {{- fail "owner.issuer must exactly match trust.issuer" -}}

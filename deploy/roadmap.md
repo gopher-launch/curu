@@ -26,7 +26,7 @@ The deployment baseline and implemented operator interfaces are documented in [R
 
 - Select one bounded `Kind: task` entry from this roadmap. Do not infer deployment task selection from the root roadmap or assume a runner selects this file automatically.
 - CDP-001 through CDP-008 delivered the owned chart, reproducible kind/trust inputs, persistent separated data authority, explicit data sequencing, repeatable identity, the HTTPS browser-authentication path, the repeatable operator lifecycle/integration validation, and target-laptop browser acceptance under the then-accepted gateway-session logout semantics. The November 23 operator findings and subsequent investigation identify follow-up work; prior milestone provenance is not evidence that the new sign-out requirement is met.
-- CDP-011 implemented bounded chart naming maintenance. CDP-012 is withdrawn because the installation it would have diagnosed was deleted; the ID remains as a non-selectable record of the abandoned task. CDP-013 and CDP-014 cover complete browser sign-out and safe-navigation sign-in behavior. CDP-013 is the first deployment follow-up to select.
+- CDP-011 implemented bounded chart naming maintenance. CDP-012 is withdrawn because the installation it would have diagnosed was deleted; the ID remains as a non-selectable record of the abandoned task. CDP-013 and CDP-014 cover complete browser sign-out and safe-navigation sign-in behavior. CDP-014 is the next deployment follow-up after complete browser sign-out.
 - `Depends on` references are confined to this roadmap. Existing application capabilities are source/contract prerequisites, not duplicated Tasks or unresolved cross-roadmap dependency IDs. Application changes need explicitly bounded scope in their owning workstream.
 - Preserve IDs. Reconcile affected templates, README interfaces, guidance, and roadmap readiness in the same candidate. Split oversized Tasks before widening execution scope. No task is delivered because it appears here or because manifests render.
 - Use disposable resources for destructive tests. Routine validation needs no paid provider or real retained-data reset. Keep operational progress, review verdicts, and pending integration notes in external records.
@@ -45,7 +45,7 @@ The selected application image supplies the HTTP server plus `/curu-migrate`, `/
 
 D1 includes actual target-browser acceptance, distinct from automated disposable-cluster verification. Phone acceptance is recorded only if performed. Neither optional row is a prerequisite for D1, and D1 does not claim a hosted or fully isolated production deployment.
 
-The subsequent operator sign-out requirement is stricter than D1's implemented gateway-only logout: after deliberate sign-out, direct product navigation and a new sign-in attempt must not restore owner access without a fresh credential challenge. Current `deploy/README.md` and chart documentation accurately describe the older implementation; CDP-013 must reconcile them with this explicit new requirement. This discrepancy does not retroactively claim that the new behavior was tested or accepted in D1.
+The subsequent operator sign-out requirement is stricter than D1's implemented gateway-only logout: after deliberate sign-out, direct product navigation and a new sign-in attempt must not restore owner access without a fresh credential challenge. CDP-013 reconciles the deployment and browser contracts with this explicit requirement. This discrepancy does not retroactively claim that the new behavior was tested or accepted in D1.
 
 ## CDP-009 — Add optional manual export and isolated restore
 
@@ -103,32 +103,13 @@ The subsequent operator sign-out requirement is stricter than D1's implemented g
 
 **Verification:** Helm lint/render and configuration checks plus a focused disposable-cluster install with the shortened names. No target laptop recreation is implied by source verification.
 
-## CDP-013 — End the browser and identity-provider sessions on sign-out
+## CDP-014 — Redirect unauthenticated safe navigation to sign-in
 
 - Kind: task
 - Status: ready
 - Priority: high
 - Parent: none
 - Depends on: none
-
-**Objective:** Implement the operator's clarified sign-out requirement. The disposable `de29e440` browser trace showed the OAuth2 Proxy cookie cleared and direct `/activities` navigation denied with `401`, but deliberate Sign in returned to owner access through surviving Keycloak SSO without a fresh credential challenge. The original direct-`200` report came from an installation that has since been deleted and cannot be retested there.
-
-**Acceptance criteria:**
-
-- Deliberate sign-out terminates both the application gateway session and the selected provider's browser SSO session, clears the browser's authentication/authorization state, and cannot leave a silent route back to owner access. Bundle the necessary Keycloak flow and define the corresponding external-provider configuration/behavior without weakening HTTPS, token validation, or owner authorization.
-- After sign-out, direct product navigation is challenged/denied and a subsequent deliberate sign-in requires a fresh credential challenge before any protected resource is accessible. Test ordinary, split, and refreshed gateway cookies and multiple tabs; preserve a clear result if the provider logout fails.
-- Preserve `401` plus in-place editor retention for rejected unsafe/HTMX saves; never redirect or replay a mutation during login or logout. Reconcile `deploy/README.md`, chart documentation, values/configuration validation, and the affected provider-neutral browser contract with the new explicit requirement.
-- Distinguish disposable evidence from any later operator check on a new installation. Do not claim the original direct-`200` report reproduced solely because provider SSO survived.
-
-**Verification:** Helm lint/render and rejection checks; real browser authorization-code login, sign-out, direct address-bar navigation, explicit re-sign-in, and cookie/redirect inspection in a disposable cluster. Record a separate operator check if a new installation becomes available; keep secrets and tokens out of evidence.
-
-## CDP-014 — Redirect unauthenticated safe navigation to sign-in
-
-- Kind: task
-- Status: planned
-- Priority: high
-- Parent: none
-- Depends on: CDP-013
 
 **Objective:** Address operator finding #2 by sending an unauthenticated top-level page navigation to login instead of displaying the `Sign in deliberately` link, while preserving the complete sign-out requirement.
 
@@ -142,4 +123,4 @@ The subsequent operator sign-out requirement is stricter than D1's implemented g
 
 ## Next task boundary
 
-D1 has no remaining core deployment Task. CDP-001 delivered chart/configuration/render interfaces, CDP-002 delivered the local cluster boundary, CDP-003 delivered the persistent data service and role boundary, CDP-004 delivered explicit migration and initialization sequencing, CDP-005 delivered repeatable identity plus accepted/rejected real-token evidence, CDP-006 delivered the browser-authenticated HTTPS path, CDP-007 delivered the scoped operator lifecycle plus aggregate disposable validation, and CDP-008 delivered the target-laptop acceptance procedure and evidence-gated milestone reconciliation. CDP-009 and CDP-010 remain optional and planned. CDP-011 is implemented; CDP-012 is withdrawn because its target installation was deleted. CDP-013 is the first security follow-up to select, and CDP-014 remains planned after complete sign-out. Application readiness continues to be managed independently in the root roadmap.
+D1 has no remaining core deployment Task. CDP-001 delivered chart/configuration/render interfaces, CDP-002 delivered the local cluster boundary, CDP-003 delivered the persistent data service and role boundary, CDP-004 delivered explicit migration and initialization sequencing, CDP-005 delivered repeatable identity plus accepted/rejected real-token evidence, CDP-006 delivered the browser-authenticated HTTPS path, CDP-007 delivered the scoped operator lifecycle plus aggregate disposable validation, and CDP-008 delivered the target-laptop acceptance procedure and evidence-gated milestone reconciliation. CDP-009 and CDP-010 remain optional and planned. CDP-011 is implemented; CDP-012 is withdrawn because its target installation was deleted. CDP-013 delivered complete gateway/provider sign-out; CDP-014 is now the next security follow-up to select. Application readiness continues to be managed independently in the root roadmap.

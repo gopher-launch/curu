@@ -6,7 +6,7 @@ Curu runs behind one trusted gateway hop. This document describes the implemente
 
 - The gateway terminates mandatory public HTTPS at the exact origin configured as `CURU_PUBLIC_ORIGIN`. It owns login, refresh, browser-session cookies, and logout. Gateway cookies should be `Secure`, `HttpOnly`, and use the narrowest suitable `SameSite` and path settings.
 - The gateway removes every browser-supplied `Authorization`, forwarding-identity, `Forwarded`, and `X-Forwarded-*` header. It then injects exactly one `Authorization: Bearer <JWT>` value containing an access token for Curu, never an ID token.
-- Optional `CURU_LOGIN_URL` and `CURU_LOGOUT_URL` values let Curu display gateway navigation. Curu does not clear gateway cookies, replay failed mutations, or implement provider logout.
+- Optional `CURU_LOGIN_URL` and `CURU_LOGOUT_URL` values let Curu display gateway navigation. Curu does not clear gateway cookies, replay failed mutations, or implement provider logout; the deployment gateway owns provider logout and must report provider failure separately from gateway-cookie clearing.
 - Network policy prevents direct public access to Curu. The platform protects the private hop with its selected TLS or equivalent authenticated private-network control and documents that choice outside this repository.
 
 ## Forwarding and origin rules

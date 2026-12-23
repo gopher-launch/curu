@@ -171,9 +171,14 @@ An unavailable or expired gateway session returns `401`; HTMX requests also
 receive `HX-Reswap: none` and `curu:authentication-required`, retaining the
 current DOM for deliberate sign-in. Curu independently produces the same
 signal when it rejects an application token. Sign-out clears the OAuth2 Proxy
-session only; it does not end the Keycloak provider session, so later sign-in
-can use provider SSO. Identity administration, the master realm, Curu health,
-and OAuth2 Proxy probes are not host routes.
+session and calls the configured OIDC RP-initiated logout endpoint with the
+current ID token as `id_token_hint`. Bundled mode derives the internal Keycloak
+endpoint. External identity mode requires `browserAuth.providerLogoutURL`,
+including the provider logout URL and literal `{id_token}` placeholder. If the
+provider call fails, OAuth2 Proxy still clears its gateway cookie and logs the
+backend failure, but provider-session termination is not claimed. Identity
+administration, the master realm, Curu health, and OAuth2 Proxy probes are not
+host routes.
 
 ## Database modes
 

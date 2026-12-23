@@ -6,6 +6,7 @@ runtime:
 browserAuth:
   sessionSecret:
     existingName: curu-browser-session-fixture
+  providerLogoutURL: https://identity.example.test/realms/curu/protocol/openid-connect/logout?id_token_hint={id_token}&client_id=curu-browser
 trust:
   issuer: https://identity.external.invalid/realms/curu
   audience: curu

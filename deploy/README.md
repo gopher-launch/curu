@@ -349,8 +349,8 @@ external record directory, without copying credentials or tokens into it.
    aggregate counts.
 3. In a separate private browser window, retrieve `other-password` from the
    same Secret and sign in as `other-user`. Confirm that product access is
-   denied. Keep the owner session separate from this check because gateway
-   logout does not end the Keycloak provider session.
+   denied. Keep the owner session separate from this check so the identity
+   boundary and owner denial remain independently observable.
 4. Record demonstrated expiry behavior and its source. CDP-007's disposable
    browser check exercises gateway expiry and refreshed sessions; cite that
    evidence as automated evidence unless expiry is also observed on this
@@ -439,11 +439,12 @@ The check performs real authorization-code/PKCE login and callback for the
 owner and other user through CA-verified public names. It verifies the seeded
 list/search/detail path, `403` denial, spoofed-header resistance, split-cookie
 refresh beyond the original access-token lifetime, safe gateway expiry,
-gateway-session logout, and absent backend, readiness, and identity-admin host
-routes. It deletes only its fixed disposable `curu-browser-check` cluster.
-Logout does not terminate the Keycloak provider session; a later sign-in may
-reuse provider SSO. Target HP browser observations are recorded through the
-CDP-008 walkthrough above, separately from this disposable check.
+gateway/provider logout, fresh credential challenge after sign-out, and absent
+backend, readiness, and identity-admin host routes. It deletes only its fixed
+disposable `curu-browser-check` cluster. A provider logout failure is separate
+from gateway-cookie clearing and is not reported as successful provider
+termination. Target HP browser observations are recorded through the CDP-008
+walkthrough above, separately from this disposable check.
 
 Validate scripts and static exposure/storage invariants without creating a
 cluster:

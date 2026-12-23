@@ -54,6 +54,7 @@ spec:
             - --cookie-expire={{ .Values.browserAuth.cookie.expire }}
             - --cookie-refresh={{ .Values.browserAuth.cookie.refresh }}
             - --session-store-type=cookie
+            - --backend-logout-url={{ include "curu.providerLogoutURL" . }}
             - --pass-access-token=true
             - --set-xauthrequest=true
             - --pass-authorization-header=false

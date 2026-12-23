@@ -8,8 +8,11 @@ runtime only after those Jobs and identity reconciliation succeed.
 {{- if .Values.edge.enabled }}
 The only host-facing route is the NGINX edge at NodePort {{ .Values.edge.service.nodePort }}.
 Use {{ .Values.runtime.loginURL }} for deliberate browser sign-in. The logout URL
-terminates the OAuth2 Proxy session only; it does not end the Keycloak provider
-session, so a subsequent sign-in may complete without another password prompt.
+terminates the OAuth2 Proxy session and invokes the configured provider logout
+endpoint with the current ID token. Bundled mode uses the internal Keycloak
+endpoint; external identity mode requires browserAuth.providerLogoutURL with a
+literal {id_token} placeholder. A provider logout failure is logged and does
+not make provider-session termination an accepted result.
 {{- else }}
 The HTTPS edge is disabled for this operation-only release.
 {{- end }}

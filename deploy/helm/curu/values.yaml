@@ -42,6 +42,7 @@ browserAuth:
   sessionSecret:
     existingName: ""
     key: cookie-secret
+  providerLogoutURL: ""
   cookie:
     name: __Host-curu_session
     expire: 8h

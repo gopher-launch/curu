@@ -61,7 +61,7 @@
     "browserAuth": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["image", "sessionSecret", "cookie", "resources"],
+      "required": ["image", "sessionSecret", "providerLogoutURL", "cookie", "resources"],
       "properties": {
         "image": {"$ref": "#/definitions/containerImage"},
         "sessionSecret": {
@@ -73,6 +73,7 @@
             "key": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"}
           }
         },
+        "providerLogoutURL": {"type": "string", "pattern": "^(|https://.+)$"},
         "cookie": {
           "type": "object",
           "additionalProperties": false,

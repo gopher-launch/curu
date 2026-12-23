@@ -570,14 +570,27 @@ sleep 45
 [[ "$(curl "${curl_common[@]}" --cookie "${owner_jar}" --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 200 ]]
 
 # Gateway expiry preserves HTMX content through the same signal as Curu's
-# application-side boundary fixture. Logout clears only the gateway session.
+# application-side boundary fixture. Logout clears the gateway session and
+# invokes the provider end-session endpoint before returning to the app.
 curl "${curl_common[@]}" --cookie-jar "${owner_jar}" --cookie "${owner_jar}" \
-  --output /dev/null "${public_origin}/oauth2/sign_out?rd=https%3A%2F%2F${app_host}%3A${public_port}%2F"
+  --dump-header "${work_dir}/logout.headers" --output /dev/null \
+  "${public_origin}/oauth2/sign_out?rd=https%3A%2F%2F${app_host}%3A${public_port}%2F"
+grep -Eiq '^Set-Cookie: __Host-curu_session(_[01])?=.*expires=' "${work_dir}/logout.headers"
 curl "${curl_common[@]}" --cookie "${owner_jar}" --header 'HX-Request: true' \
   --dump-header "${work_dir}/expired.headers" --output "${work_dir}/expired.body" "${public_origin}/activities"
 grep -F 'HTTP/1.1 401' "${work_dir}/expired.headers" >/dev/null
 grep -Eiq '^HX-Reswap: none' "${work_dir}/expired.headers"
 grep -Eiq '^HX-Trigger: curu:authentication-required' "${work_dir}/expired.headers"
+
+# A deliberate sign-in after logout must show the provider credential form;
+# surviving Keycloak SSO must not silently recreate the gateway session.
+curl "${curl_common[@]}" --location --cookie-jar "${owner_jar}" --cookie "${owner_jar}" \
+  "${public_origin}/oauth2/start?rd=https%3A%2F%2F${app_host}%3A${public_port}%2Factivities" \
+  >"${work_dir}/post-logout-login.html"
+grep -Eiq '<form[^>]+method="post"|<form[^>]+action="[^"]+"[^>]*method="post"' \
+  "${work_dir}/post-logout-login.html"
+browser_login owner "${owner_password}" "${owner_jar}" "${work_dir}/post-logout-activities.html"
+grep -F '<h1>Activities</h1>' "${work_dir}/post-logout-activities.html" >/dev/null
 
 # Routine removal deletes the release workloads but retains the explicitly
 # kept data claim and generated credentials. It never invokes storage reset.
