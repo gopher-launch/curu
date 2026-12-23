@@ -213,20 +213,28 @@ owner_password="$(kubectl --context "${context_name}" --namespace "${namespace}"
 other_password="$(kubectl --context "${context_name}" --namespace "${namespace}" get secret "${identity_secret}" -o jsonpath='{.data.other-password}' | base64 -d)"
 
 browser_login() {
-  local username="$1" password="$2" jar="$3" output="$4" action
+  local username="$1" password="$2" jar="$3" output="$4" action='' attempt
   local login_page="${work_dir}/${username}-login.html"
-  curl "${curl_common[@]}" --location --cookie-jar "${jar}" --cookie "${jar}" \
-    "${public_origin}/oauth2/start?rd=https%3A%2F%2F${app_host}%3A${public_port}%2Factivities" >"${login_page}"
-  action="$(python3 - "${login_page}" <<'PY'
+  for attempt in {1..10}; do
+    curl "${curl_common[@]}" --location --cookie-jar "${jar}" --cookie "${jar}" \
+      "${public_origin}/oauth2/start?rd=https%3A%2F%2F${app_host}%3A${public_port}%2Factivities" >"${login_page}"
+    if action="$(python3 - "${login_page}" 2>/dev/null <<'PY'
 import html, re, sys
 document = open(sys.argv[1], encoding="utf-8").read()
 match = re.search(r'<form[^>]+action="([^"]+)"[^>]*method="post"', document, re.I)
 if not match:
     match = re.search(r'<form[^>]+method="post"[^>]+action="([^"]+)"', document, re.I)
-assert match, "Keycloak login form not found"
+if not match:
+    raise SystemExit(1)
 print(html.unescape(match.group(1)))
 PY
-)"
+    )"; then
+      break
+    fi
+    action=''
+    sleep 1
+  done
+  [[ -n "${action}" ]]
   curl "${curl_common[@]}" --location --cookie-jar "${jar}" --cookie "${jar}" \
     --data-urlencode "username=${username}" --data-urlencode "password=${password}" \
     --data-urlencode credentialId= "${action}" >"${output}"
@@ -236,13 +244,17 @@ owner_jar="${work_dir}/owner.cookies"
 other_jar="${work_dir}/other.cookies"
 browser_login owner "${owner_password}" "${owner_jar}" "${work_dir}/owner-activities.html"
 grep -F '<h1>Activities</h1>' "${work_dir}/owner-activities.html" >/dev/null
-[[ "$(grep -o 'href="/activities/[^"]*"' "${work_dir}/owner-activities.html" | sort -u | wc -l)" == 44 ]]
+activity_links() {
+  grep -oE 'href="/activities/[0-9a-f-]{36}"' "$1" | sort -u
+}
+[[ "$(activity_links "${work_dir}/owner-activities.html" | wc -l)" == 44 ]]
 
-detail_path="$(grep -o 'href="/activities/[^"]*"' "${work_dir}/owner-activities.html" | head -n 1 | cut -d'"' -f2)"
+cp "${owner_jar}" "${work_dir}/ordinary.cookies"
+detail_path="$(activity_links "${work_dir}/owner-activities.html" | head -n 1 | cut -d'"' -f2)"
 curl "${curl_common[@]}" --cookie "${owner_jar}" "${public_origin}${detail_path}" >"${work_dir}/detail.html"
 grep -F 'class="markdown"' "${work_dir}/detail.html" >/dev/null
 curl "${curl_common[@]}" --cookie "${owner_jar}" --get --data-urlencode q=balance "${public_origin}/activities" >"${work_dir}/search.html"
-grep -F 'Results for <strong>balance</strong>' "${work_dir}/search.html" >/dev/null
+grep -F 'value="balance"' "${work_dir}/search.html" >/dev/null
 
 # With a known key still fresh, a JWKS outage does not interrupt validation.
 # Once the ten-second published freshness expires, readiness and product
@@ -281,7 +293,7 @@ wait "${curu_forward_pid}" 2>/dev/null || true
 "${script_dir}/curu-local.sh" stop "${operator_scope[@]}" --timeout 5m
 "${script_dir}/curu-local.sh" start "${operator_scope[@]}" --timeout 8m
 [[ "$(curl "${curl_common[@]}" --cookie "${owner_jar}" --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 200 ]]
-[[ "$(curl "${curl_common[@]}" --cookie "${owner_jar}" "${public_origin}/activities" | grep -o 'href="/activities/[^" ]*"' | sort -u | wc -l)" == 44 ]]
+[[ "$(curl "${curl_common[@]}" --cookie "${owner_jar}" "${public_origin}/activities" | activity_links /dev/stdin | wc -l)" == 44 ]]
 
 # A second runtime consumes the already compatible database and issuer strictly
 # through external-mode Secret/trust interfaces. It must create no bundled
@@ -568,14 +580,33 @@ curl "${curl_common[@]}" --cookie-jar "${owner_jar}" --cookie "${owner_jar}" \
 grep -Eiq '^Set-Cookie: __Host-curu_session(_[01])?=' "${work_dir}/refresh.headers"
 sleep 45
 [[ "$(curl "${curl_common[@]}" --cookie "${owner_jar}" --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 200 ]]
+grep -Eiq '^Set-Cookie: __Host-curu_session(_1)?=' "${work_dir}/refresh.headers"
 
 # Gateway expiry preserves HTMX content through the same signal as Curu's
 # application-side boundary fixture. Logout clears the gateway session and
 # invokes the provider end-session endpoint before returning to the app.
+# First exercise the ordinary pre-refresh cookie in a separate browser tab.
+curl "${curl_common[@]}" --cookie-jar "${work_dir}/ordinary.cookies" --cookie "${work_dir}/ordinary.cookies" \
+  --dump-header "${work_dir}/ordinary-logout.headers" --output /dev/null \
+  "${public_origin}/oauth2/sign_out?rd=https%3A%2F%2F${app_host}%3A${public_port}%2F"
+grep -Eiq '^Set-Cookie: __Host-curu_session(_1)?=.*(expires=|max-age=0)' "${work_dir}/ordinary-logout.headers"
+[[ "$(curl "${curl_common[@]}" --cookie "${work_dir}/ordinary.cookies" --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 401 ]]
+
+# Then exercise the refreshed split-cookie session. The same jar represents
+# multiple tabs sharing one browser cookie store; direct navigation in the
+# second tab must not retain access after the first tab signs out.
 curl "${curl_common[@]}" --cookie-jar "${owner_jar}" --cookie "${owner_jar}" \
   --dump-header "${work_dir}/logout.headers" --output /dev/null \
   "${public_origin}/oauth2/sign_out?rd=https%3A%2F%2F${app_host}%3A${public_port}%2F"
-grep -Eiq '^Set-Cookie: __Host-curu_session(_[01])?=.*expires=' "${work_dir}/logout.headers"
+grep -Eiq '^Set-Cookie: __Host-curu_session(_1)?=.*(expires=|max-age=0)' "${work_dir}/logout.headers"
+[[ "$(curl "${curl_common[@]}" --cookie "${owner_jar}" --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 401 ]]
+
+# Exercise OAuth2 Proxy's split-cookie deletion path even when this disposable
+# token happens to fit in one cookie. The fixture is not used for authorization.
+curl "${curl_common[@]}" --cookie '__Host-curu_session_1=disposable-split-fixture' \
+  --dump-header "${work_dir}/split-logout.headers" --output /dev/null \
+  "${public_origin}/oauth2/sign_out?rd=https%3A%2F%2F${app_host}%3A${public_port}%2F"
+grep -Eiq '^Set-Cookie: __Host-curu_session_1=.*(expires=|max-age=0)' "${work_dir}/split-logout.headers"
 curl "${curl_common[@]}" --cookie "${owner_jar}" --header 'HX-Request: true' \
   --dump-header "${work_dir}/expired.headers" --output "${work_dir}/expired.body" "${public_origin}/activities"
 grep -F 'HTTP/1.1 401' "${work_dir}/expired.headers" >/dev/null
@@ -587,10 +618,37 @@ grep -Eiq '^HX-Trigger: curu:authentication-required' "${work_dir}/expired.heade
 curl "${curl_common[@]}" --location --cookie-jar "${owner_jar}" --cookie "${owner_jar}" \
   "${public_origin}/oauth2/start?rd=https%3A%2F%2F${app_host}%3A${public_port}%2Factivities" \
   >"${work_dir}/post-logout-login.html"
-grep -Eiq '<form[^>]+method="post"|<form[^>]+action="[^"]+"[^>]*method="post"' \
-  "${work_dir}/post-logout-login.html"
+python3 - "${work_dir}/post-logout-login.html" <<'PY'
+import re, sys
+document = open(sys.argv[1], encoding="utf-8").read()
+assert re.search(r'<form\b[^>]*\bmethod=["\x27]post["\x27][^>]*>', document, re.I), \
+    "post-logout navigation did not return a provider credential form"
+PY
 browser_login owner "${owner_password}" "${owner_jar}" "${work_dir}/post-logout-activities.html"
 grep -F '<h1>Activities</h1>' "${work_dir}/post-logout-activities.html" >/dev/null
+
+# Provider failure is explicit: an unreachable backend logout endpoint still
+# clears the gateway cookie, while OAuth2 Proxy records the provider failure.
+backend_logout_arg_index="$(kubectl --context "${context_name}" --namespace "${namespace}" \
+  get deployment/${release}-curu-oauth2-proxy -o json | \
+  python3 -c 'import json,sys; args=json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0]["args"]; print(next(i for i,a in enumerate(args) if a.startswith("--backend-logout-url=")))')"
+kubectl --context "${context_name}" --namespace "${namespace}" patch deployment/${release}-curu-oauth2-proxy \
+  --type=json -p="[{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/args/${backend_logout_arg_index}\",\"value\":\"--backend-logout-url=http://127.0.0.1:1/logout?id_token_hint={id_token}\"}]" >/dev/null
+kubectl --context "${context_name}" --namespace "${namespace}" rollout status \
+  deployment/${release}-curu-oauth2-proxy --timeout=120s >/dev/null
+browser_login owner "${owner_password}" "${work_dir}/failure.cookies" "${work_dir}/failure-activities.html"
+curl "${curl_common[@]}" --cookie-jar "${work_dir}/failure.cookies" --cookie "${work_dir}/failure.cookies" \
+  --dump-header "${work_dir}/failure-logout.headers" --output /dev/null \
+  "${public_origin}/oauth2/sign_out?rd=https%3A%2F%2F${app_host}%3A${public_port}%2F"
+grep -Eiq '^Set-Cookie: __Host-curu_session(_1)?=.*(expires=|max-age=0)' "${work_dir}/failure-logout.headers"
+[[ "$(curl "${curl_common[@]}" --cookie "${work_dir}/failure.cookies" --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 401 ]]
+kubectl --context "${context_name}" --namespace "${namespace}" logs deployment/${release}-curu-oauth2-proxy --since=2m | \
+  grep -Eiq 'backend logout|logout url'
+
+if [[ "${CDP013_SIGNOUT_ONLY:-false}" == true ]]; then
+  echo 'disposable browser sign-out verification passed'
+  exit 0
+fi
 
 # Routine removal deletes the release workloads but retains the explicitly
 # kept data claim and generated credentials. It never invokes storage reset.

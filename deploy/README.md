@@ -446,6 +446,11 @@ from gateway-cookie clearing and is not reported as successful provider
 termination. Target HP browser observations are recorded through the CDP-008
 walkthrough above, separately from this disposable check.
 
+For an isolated CDP-013 sign-out run, set `CDP013_SIGNOUT_ONLY=true` when
+invoking the same verifier. This stops after ordinary, refreshed, split-cookie,
+multi-navigation, and provider-failure sign-out checks; the default invocation
+continues through the broader disposable lifecycle checks.
+
 Validate scripts and static exposure/storage invariants without creating a
 cluster:
 
