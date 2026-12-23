@@ -37,11 +37,11 @@ The selected application image supplies the HTTP server plus `/curu-migrate`, `/
 
 ## Delivery milestone
 
-| Milestone | Tasks | Acceptance |
-| --- | --- | --- |
+| Milestone                                  | Tasks                   | Acceptance                                                                                                                                                                               |
+| ------------------------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1: authenticated local library — accepted | CDP-001 through CDP-008 | Reproduce the laptop installation, explicitly migrate/seed, sign in as owner, browse/search/details, deny another identity, exercise expiry, and preserve content across restart/upgrade |
-| Optional manual recovery | CDP-009 | Export and verify an isolated application restore |
-| Deferred network isolation | CDP-010 | Exercise actual enforcement and document its boundary |
+| Optional manual recovery                   | CDP-009                 | Export and verify an isolated application restore                                                                                                                                        |
+| Deferred network isolation                 | CDP-010                 | Exercise actual enforcement and document its boundary                                                                                                                                    |
 
 D1 includes actual target-browser acceptance, distinct from automated disposable-cluster verification. Phone acceptance is recorded only if performed. Neither optional row is a prerequisite for D1, and D1 does not claim a hosted or fully isolated production deployment.
 
@@ -88,7 +88,7 @@ The subsequent operator sign-out requirement is stricter than D1's implemented g
 ## CDP-011 — Remove duplicate chart name from local resource names
 
 - Kind: task
-- Status: implemented
+- Status: delivered
 - Priority: medium
 - Parent: none
 - Depends on: none
@@ -102,18 +102,6 @@ The subsequent operator sign-out requirement is stricter than D1's implemented g
 - Document that existing disposable local installations should be recreated from clean test storage, not upgraded in place.
 
 **Verification:** Helm lint/render and configuration checks plus a focused disposable-cluster install with the shortened names. No target laptop recreation is implied by source verification.
-
-## CDP-012 — Withdraw deleted-installation credential diagnosis
-
-- Kind: task
-- Status: withdrawn
-- Priority: high
-- Parent: none
-- Depends on: none
-
-**Disposition:** The installation that produced the database authentication errors has been deleted. Its sanitized logs showed Curu and Keycloak authentication failures, but the credentials, data, and running configuration can no longer be inspected. The cause was not established, and this Task is not selectable or a prerequisite for CDP-013 or CDP-014. Preserve the ID and historical observation without inventing a repair or requiring reconstruction of deleted state. A newly reproduced credential failure should receive a new bounded Task with its own evidence.
-
-**Verification:** No future verification is assigned to the deleted installation. This disposition does not claim that its credential failure was fixed.
 
 ## CDP-013 — End the browser and identity-provider sessions on sign-out
 
