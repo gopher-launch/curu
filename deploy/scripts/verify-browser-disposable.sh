@@ -200,10 +200,15 @@ readonly -a curl_common=(
 )
 
 for _ in {1..60}; do
-  if [[ "$(curl "${curl_common[@]}" --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 401 ]]; then break; fi
+  if [[ "$(curl "${curl_common[@]}" --header 'Accept: text/html' --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 302 ]]; then break; fi
   sleep 1
 done
-[[ "$(curl "${curl_common[@]}" --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 401 ]]
+[[ "$(curl "${curl_common[@]}" --header 'Accept: text/html' --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 302 ]]
+curl "${curl_common[@]}" --header 'Accept: text/html' --dump-header "${work_dir}/unauthenticated.headers" --output /dev/null "${public_origin}/activities"
+grep -F 'Location: /oauth2/start?rd=' "${work_dir}/unauthenticated.headers" >/dev/null
+[[ "$(curl "${curl_common[@]}" --header 'Accept: text/html' --output /dev/null --write-out '%{http_code}' "${public_origin}/")" == 302 ]]
+[[ "$(curl "${curl_common[@]}" --request POST --header 'Accept: text/html' --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 401 ]]
+[[ "$(curl "${curl_common[@]}" --header 'Sec-Fetch-Mode: cors' --header 'Accept: text/html' --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 401 ]]
 [[ "$(curl "${curl_common[@]}" --output /dev/null --write-out '%{http_code}' "${public_origin}/health/ready")" == 404 ]]
 [[ "$(curl "${curl_common[@]}" --output /dev/null --write-out '%{http_code}' "${identity_origin}/admin/")" == 404 ]]
 [[ "$(kubectl --context "${context_name}" --namespace "${namespace}" get service -o jsonpath='{range .items[?(@.spec.type=="NodePort")]}{.metadata.name}{"\n"}{end}')" == curu-edge ]]

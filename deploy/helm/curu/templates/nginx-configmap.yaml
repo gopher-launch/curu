@@ -63,6 +63,40 @@ data:
         default "";
         "true" "curu:authentication-required";
       }
+      map $request_method $curu_safe_navigation_method {
+        default 0;
+        GET 1;
+        HEAD 1;
+      }
+      map $http_accept $curu_html_navigation {
+        default 0;
+        ~*text/html 1;
+      }
+      map $http_hx_request $curu_non_htmx_navigation {
+        default 1;
+        "true" 0;
+      }
+      map $http_sec_fetch_dest $curu_top_level_navigation {
+        default 1;
+        "empty" 0;
+        "audio" 0;
+        "font" 0;
+        "image" 0;
+        "object" 0;
+        "script" 0;
+        "style" 0;
+        "video" 0;
+      }
+      map $http_sec_fetch_mode $curu_non_fetch_navigation {
+        default 1;
+        "cors" 0;
+        "no-cors" 0;
+        "same-origin" 0;
+      }
+      map "$curu_safe_navigation_method:$curu_html_navigation:$curu_non_htmx_navigation:$curu_top_level_navigation:$curu_non_fetch_navigation" $curu_redirect_navigation {
+        default 0;
+        "1:1:1:1:1" 1;
+      }
 
       server {
         listen 8443 ssl;
@@ -133,6 +167,9 @@ data:
         }
 
         location @authentication_required {
+          if ($curu_redirect_navigation = 1) {
+            return 302 /oauth2/start?rd={{ urlquery .Values.edge.publicOrigin }}%2Factivities;
+          }
           add_header WWW-Authenticate "Bearer" always;
           add_header HX-Reswap $curu_hx_reswap always;
           add_header HX-Trigger $curu_hx_trigger always;

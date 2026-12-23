@@ -167,10 +167,12 @@ keeps client authentication off the public identity route, which never
 allowlists browser Authorization. External mode contacts its declared HTTPS
 issuer endpoints directly with the supplied CA trust and client credential.
 
-An unavailable or expired gateway session returns `401`; HTMX requests also
-receive `HX-Reswap: none` and `curu:authentication-required`, retaining the
-current DOM for deliberate sign-in. Curu independently produces the same
-signal when it rejects an application token. Sign-out clears the OAuth2 Proxy
+An unauthenticated top-level HTML `GET` or `HEAD` starts `/oauth2/start` with
+the configured-origin `/activities` return target. Unsafe, HTMX, fetch, and
+non-HTML requests retain the `401` signal; HTMX requests also receive
+`HX-Reswap: none` and `curu:authentication-required`, retaining the current DOM
+for deliberate sign-in. Curu independently produces the same signal when it
+rejects an application token. Sign-out clears the OAuth2 Proxy
 session and calls the configured OIDC RP-initiated logout endpoint with the
 current ID token as `id_token_hint`. Bundled mode derives the internal Keycloak
 endpoint. External identity mode requires `browserAuth.providerLogoutURL`,

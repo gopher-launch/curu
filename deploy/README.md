@@ -45,7 +45,7 @@ Bind the exact owner issuer/subject to one stable Curu owner UUID, also supplied
 
 Use stable HTTPS application and identity hostnames with local CA trust. Host-browser resolution and in-cluster resolution must both work; a pod's `localhost` is not the laptop browser. Curu and OAuth2 Proxy must trust the local issuer certificate without disabling certificate validation. Certificate issuance, installation of host/browser trust, renewal, and Secret references are owned by CDP-002 and the integration Tasks. Keep local CA private keys out of application pods. Actual phone access additionally requires device name resolution and certificate trust, and is recorded only when performed.
 
-Expiry at either the application or gateway must retain the current HTMX DOM, return an authentication-required signal, and offer deliberate sign-in. Do not replace an editor with a login page, redirect/replay an unsafe request, or interpret an authentication failure as a successful save. Logout must clear the application gateway session, with provider-session behavior made explicit.
+Unauthenticated top-level HTML GET/HEAD navigation starts the configured login flow with the fixed same-origin activities return target. Unsafe, HTMX, fetch, and non-HTML requests retain the authentication-required signal and do not redirect or replay. Expiry at either the application or gateway must retain the current HTMX DOM and offer deliberate sign-in. Do not replace an editor with a login page or interpret an authentication failure as a successful save. Logout must clear the application gateway session, with provider-session behavior made explicit.
 
 ## Exposure and the local isolation qualification
 
