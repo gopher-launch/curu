@@ -73,6 +73,7 @@ assert_contains "${bundled_render}" 'proxy_buffer_size 32k' 'auth subrequest acc
 assert_contains "${bundled_render}" 'add_header HX-Reswap $curu_hx_reswap always' 'gateway expiry preserves HTMX content'
 assert_contains "${bundled_render}" 'map $request_method $curu_safe_navigation_method' 'safe navigation classification is explicit'
 assert_contains "${bundled_render}" '"1:1:1:1:1" 1' 'only top-level HTML navigation redirects to sign-in'
+assert_contains "${bundled_render}" 'absolute_redirect off' 'safe navigation keeps redirects relative to the public origin'
 assert_contains "${bundled_render}" 'return 302 /oauth2/start?rd=https%3A%2F%2Fcuru.test%3A8443%2Factivities' 'safe navigation uses a bounded configured-origin return target'
 assert_contains "${bundled_render}" 'location ^~ /health/ { return 404; }' 'application readiness is absent from the host route'
 assert_contains "${bundled_render}" 'location ^~ /admin/ { return 404; }' 'identity administration is absent from the public identity route'

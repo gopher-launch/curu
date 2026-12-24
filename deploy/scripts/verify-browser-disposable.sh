@@ -205,7 +205,7 @@ for _ in {1..60}; do
 done
 [[ "$(curl "${curl_common[@]}" --header 'Accept: text/html' --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 302 ]]
 curl "${curl_common[@]}" --header 'Accept: text/html' --dump-header "${work_dir}/unauthenticated.headers" --output /dev/null "${public_origin}/activities"
-grep -F 'Location: /oauth2/start?rd=' "${work_dir}/unauthenticated.headers" >/dev/null
+grep -F 'Location: /oauth2/start?rd=https%3A%2F%2Fcuru.test%3A18443%2Factivities' "${work_dir}/unauthenticated.headers" >/dev/null
 [[ "$(curl "${curl_common[@]}" --header 'Accept: text/html' --output /dev/null --write-out '%{http_code}' "${public_origin}/")" == 302 ]]
 [[ "$(curl "${curl_common[@]}" --request POST --header 'Accept: text/html' --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 401 ]]
 [[ "$(curl "${curl_common[@]}" --header 'Sec-Fetch-Mode: cors' --header 'Accept: text/html' --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 401 ]]
@@ -606,6 +606,18 @@ curl "${curl_common[@]}" --cookie-jar "${owner_jar}" --cookie "${owner_jar}" \
 grep -Eiq '^Set-Cookie: __Host-curu_session(_1)?=.*(expires=|max-age=0)' "${work_dir}/logout.headers"
 [[ "$(curl "${curl_common[@]}" --cookie "${owner_jar}" --output /dev/null --write-out '%{http_code}' "${public_origin}/activities")" == 401 ]]
 
+# A direct top-level HTML navigation after logout must take the safe-navigation
+# branch and then present the provider credential challenge, rather than silently
+# restoring the owner through a surviving provider session.
+curl "${curl_common[@]}" --cookie "${owner_jar}" --header 'Accept: text/html' \
+  --dump-header "${work_dir}/post-logout-navigation.headers" --output /dev/null \
+  "${public_origin}/activities"
+[[ "$(awk 'NR == 1 {print $2}' "${work_dir}/post-logout-navigation.headers")" == 302 ]]
+post_logout_location="$(awk 'tolower($1) == "location:" {gsub(/\r/, "", $2); print $2; exit}' \
+  "${work_dir}/post-logout-navigation.headers")"
+[[ "${post_logout_location}" == '/oauth2/start?rd=https%3A%2F%2Fcuru.test%3A18443%2Factivities' ]]
+post_logout_url="${public_origin}${post_logout_location}"
+
 # Exercise OAuth2 Proxy's split-cookie deletion path even when this disposable
 # token happens to fit in one cookie. The fixture is not used for authorization.
 curl "${curl_common[@]}" --cookie '__Host-curu_session_1=disposable-split-fixture' \
@@ -618,10 +630,10 @@ grep -F 'HTTP/1.1 401' "${work_dir}/expired.headers" >/dev/null
 grep -Eiq '^HX-Reswap: none' "${work_dir}/expired.headers"
 grep -Eiq '^HX-Trigger: curu:authentication-required' "${work_dir}/expired.headers"
 
-# A deliberate sign-in after logout must show the provider credential form;
-# surviving Keycloak SSO must not silently recreate the gateway session.
+# Following the bounded navigation redirect must show the provider credential
+# form; surviving Keycloak SSO must not silently recreate the gateway session.
 curl "${curl_common[@]}" --location --cookie-jar "${owner_jar}" --cookie "${owner_jar}" \
-  "${public_origin}/oauth2/start?rd=https%3A%2F%2F${app_host}%3A${public_port}%2Factivities" \
+  "${post_logout_url}" \
   >"${work_dir}/post-logout-login.html"
 python3 - "${work_dir}/post-logout-login.html" <<'PY'
 import re, sys

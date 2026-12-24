@@ -324,9 +324,11 @@ It refuses a pre-existing `curu-browser-check` cluster and deletes its cluster
 on exit. Through CA-verified public names it performs real PKCE login/callback
 for the owner and other user, checks list/search/detail, denial, header
 spoofing, refresh beyond the original access-token lifetime, gateway expiry
-signaling, logout, absent backend/readiness/administration routes, retained
-upgrade/restart state, JWKS outage behavior, and a compatible runtime with both
-bundled services disabled. It also exercises the scoped lifecycle wrapper and
-its controlled-failure diagnostics.
+signaling, safe unauthenticated navigation, direct post-logout navigation to
+the bounded login target and fresh provider credential challenge, logout, absent
+backend/readiness/administration routes, retained upgrade/restart state, JWKS
+outage behavior, and a compatible runtime with both bundled services disabled.
+It also exercises the scoped lifecycle wrapper and its controlled-failure
+diagnostics.
 Application-side editor preservation remains covered by focused Go fixtures;
 this deployment task adds no authoring feature.

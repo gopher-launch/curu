@@ -101,6 +101,7 @@ data:
       server {
         listen 8443 ssl;
         server_name {{ .Values.edge.applicationHost }};
+        absolute_redirect off;
         ssl_certificate /etc/curu/tls/tls.crt;
         ssl_certificate_key /etc/curu/tls/tls.key;
         ssl_protocols TLSv1.2 TLSv1.3;
